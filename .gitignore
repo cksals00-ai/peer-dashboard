@@ -12,3 +12,6 @@ tests/out/
 .DS_Store
 __pycache__/
 *.pyc
+
+# 로컬 도구 설정
+.claude/
