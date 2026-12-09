@@ -1,0 +1,14 @@
+# 실제 엑셀·출력물은 대외비라 절대 커밋하지 않는다
+*.xlsx
+*.xls
+*.xlsm
+*.pdf
+*.csv
+tests/out/
+.mock/
+.private/
+
+# 기타
+.DS_Store
+__pycache__/
+*.pyc
