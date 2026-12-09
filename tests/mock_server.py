@@ -20,7 +20,12 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 TOKEN_HOURS, LOCK_MAX, LOCK_SECONDS, MIN_PW = 12, 5, 600, 8
 ROLES = ("admin", "uploader", "viewer")
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+EMAIL_RE = re.compile(r"^[A-Za-z0-9][^@\s]*@[^@\s]+\.[^@\s]+$")
+
+
+def clean(s, n=100):
+    """서버와 같은 규칙: 앞의 공백·=·+·-·@ 를 지운다(시트 수식 방지)."""
+    return re.sub(r"^[\s=+\-@]+", "", str(s or "")).strip()[:n]
 
 
 class Store:
@@ -138,7 +143,7 @@ class Api:
             self.fail("setup")
             return {"ok": False, "error": "bad_code"}
         email = str(req.get("email") or "").strip().lower()
-        name = str(req.get("name") or "").strip()
+        name = clean(req.get("name"), 60)
         pw = str(req.get("password") or "")
         if not EMAIL_RE.match(email) or not name:
             return {"ok": False, "error": "bad_request"}
@@ -215,7 +220,7 @@ class Api:
             return {"ok": False, "error": "bad_request"}
         allp = self.s.load("data", {})
         allp.setdefault(kind, {})[period] = {"period": period, "data": data, "uploadedAt": now_text(),
-                                              "uploadedBy": who[1]["name"], "fileName": str(req.get("fileName") or "")}
+                                              "uploadedBy": who[1]["name"], "fileName": clean(req.get("fileName"), 200)}
         self.s.save("data", allp)
         return {"ok": True}
 
@@ -243,7 +248,7 @@ class Api:
             return err
         x = req.get("user") or {}
         email = str(x.get("email") or "").strip().lower()
-        name = str(x.get("name") or "").strip()
+        name = clean(x.get("name"), 60)
         role, status = x.get("role"), x.get("status") or "active"
         if not EMAIL_RE.match(email) or role not in ROLES or status not in ("active", "disabled"):
             return {"ok": False, "error": "bad_request"}
