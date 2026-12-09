@@ -26,9 +26,11 @@ function kpiCard(cls, label, cell, unit) {
 export function renderCompany(main, ctx) {
   const { data, settings, meta } = ctx.state;
   const slot = ctx.slots.filters;
+  const mobileSlot = ctx.slots.mobileFilters;
+  const subnav = ctx.slots.subnav;
   if (chart) { chart.destroy(); chart = null; }
   clear(main);
-  if (slot) clear(slot);
+  for (const s of [slot, mobileSlot, subnav]) if (s) clear(s);
   if (!data) {
     main.append(pageHeader('회사별 실적', 'COMPANY'),
       card('자료 없음', ctx.canUpload
@@ -44,15 +46,25 @@ export function renderCompany(main, ctx) {
   const label = periodLabel(data, view.period);
   const segLabel = SEGMENTS[view.segment].label;
 
-  // 사이드바 필터
+  // 필터: 사이드바(넓은 화면)와 휴대폰 필터 줄에 같은 칩을 그린다
+  const periodChips = () => el('div', { class: 'chips', role: 'group', 'aria-label': '기간' },
+    periodList(data).map((p) => chip(p.key === 'cum' ? '누계' : p.label, view.period === p.key, () => { view.period = p.key; rerender(); })));
+  const segChips = () => el('div', { class: 'chips', role: 'group', 'aria-label': '회원 구분' },
+    Object.entries(SEGMENTS).map(([k, s]) => chip(s.label, view.segment === k, () => { view.segment = k; rerender(); })));
   if (slot) {
     slot.append(
-      el('div', {}, el('div', { class: 'side-label' }, '기간'),
-        el('div', { class: 'chips', role: 'group', 'aria-label': '기간' },
-          periodList(data).map((p) => chip(p.key === 'cum' ? '누계' : p.label, view.period === p.key, () => { view.period = p.key; rerender(); })))),
-      el('div', {}, el('div', { class: 'side-label' }, '회원 구분'),
-        el('div', { class: 'chips', role: 'group', 'aria-label': '회원 구분' },
-          Object.entries(SEGMENTS).map(([k, s]) => chip(s.label, view.segment === k, () => { view.segment = k; rerender(); })))));
+      el('div', {}, el('div', { class: 'side-label' }, '기간'), periodChips()),
+      el('div', { class: 'side-divider' }),
+      el('div', {}, el('div', { class: 'side-label' }, '회원 구분'), segChips()));
+  }
+  if (mobileSlot) {
+    mobileSlot.append(el('span', { class: 'side-label' }, '기간'), periodChips(), el('span', { class: 'side-label' }, '구분'), segChips());
+  }
+  // 사이드바 섹션 이동
+  if (subnav) {
+    for (const [id, t] of [['kpi-strip', '핵심 지표'], ['sec-summary', '핵심 요약'], ['sec-table', `${mainEntities(data).length}개사 비교`], ['sec-chart', '월별 추이'], ['sec-foot', '계산 방법 · 자료']]) {
+      subnav.append(el('button', { type: 'button', onclick: () => { const t2 = document.getElementById(id); if (t2) t2.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, t));
+    }
   }
 
   // 제목줄
@@ -127,6 +139,10 @@ export function renderCompany(main, ctx) {
       ? el('ul', { class: 'warn-list' }, warns.map((w) => el('li', {}, w.text, w.details ? el('ul', {}, w.details.map((x) => el('li', { class: 'sub' }, x))) : null)))
       : null);
 
+  if (summary) summary.id = 'sec-summary';
+  table.id = 'sec-table';
+  chartCard.id = 'sec-chart';
+  foot.id = 'sec-foot';
   main.append(header, kpis, summary, table, chartCard, foot);
   drawChart(canvas, data, own);
 }
