@@ -1,15 +1,24 @@
 // 로그인 · 처음 설정 · 비밀번호 바꾸기
-import { el, clear, msg } from '../dom.js';
+import { el, clear, msg, card } from '../dom.js';
 import { call, errorText } from '../api.js';
 
 function input(attrs) {
   return el('input', attrs);
 }
 
-function shell(root, title, note, form, out) {
+// 가운데 카드(위 금색 띠) — 로그인·처음 설정·연결 오류에 같이 쓴다
+export function loginShell(root, title, note, ...children) {
   clear(root);
-  root.append(el('div', { class: 'login card' }, el('h1', {}, title), note ? el('p', { class: 'note' }, note) : null, form, out));
+  root.append(el('div', { class: 'login-wrap' },
+    el('div', { class: 'login' },
+      el('span', { class: 'logo-mark' }, '동종사 실적'),
+      el('span', { class: 'team-tag' }, 'BENCHMARK'),
+      el('h1', {}, title),
+      note ? el('p', { class: 'note', style: 'margin-bottom:14px' }, note) : null,
+      ...children)));
 }
+
+const shell = loginShell;
 
 async function submit(btn, out, fn) {
   clear(out);
@@ -37,7 +46,7 @@ export function renderLogin(root, onDone) {
       out.append(msg('err', errorText(r)));
     });
   });
-  shell(root, '동종사 실적', '부서 계정으로 로그인하세요.', form, out);
+  shell(root, '로그인', '부서 계정으로 로그인하세요.', form, out);
   email.focus();
 }
 
@@ -95,7 +104,7 @@ export function renderChangePassword(root, user, onDone, { forced = false, inPag
   const note = forced ? `${user.name}님, 처음 로그인이라 비밀번호를 바꿔야 합니다.` : null;
   if (inPage) {
     clear(root);
-    root.append(el('div', { class: 'card' }, el('h2', {}, '비밀번호 바꾸기'), form, out));
+    root.append(card('비밀번호 바꾸기', form, out));
   } else {
     shell(root, '비밀번호 바꾸기', note, form, out);
   }

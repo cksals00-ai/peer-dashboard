@@ -1,5 +1,5 @@
 // 계정 관리(관리자만): 목록 · 권한/상태 바꾸기 · 비밀번호 초기화 · 새 계정
-import { el, clear, msg } from '../dom.js';
+import { el, clear, msg, card, pageHeader } from '../dom.js';
 import { call, errorText } from '../api.js';
 
 export const ROLE_LABEL = { admin: '관리자', uploader: '올리기 담당', viewer: '보기' };
@@ -12,12 +12,12 @@ function select(options, value, attrs = {}) {
 export async function renderUsers(main, ctx, flash = null) {
   clear(main);
   const out = el('div', { id: 'users-out' }, flash);
-  const listBox = el('div', { class: 'card' }, el('h2', {}, '계정'), el('p', { class: 'note' }, '불러오는 중…'));
-  main.append(out, listBox, addForm(main, ctx, out));
+  const listBody = el('div', {}, el('p', { class: 'note' }, '불러오는 중…'));
+  main.append(pageHeader('계정', 'ACCOUNTS'), out, card('계정 목록', listBody), addForm(main, ctx, out));
   let r;
   try { r = await call('users_list'); } catch (e) { r = { ok: false, message: e.message }; }
-  clear(listBox);
-  listBox.append(el('h2', {}, '계정'));
+  clear(listBody);
+  const listBox = listBody;
   if (!r.ok) { listBox.append(msg('err', errorText(r))); return; }
 
   const rows = r.users.map((u) => {
@@ -74,5 +74,5 @@ function addForm(main, ctx, out) {
       btn.disabled = false;
     }
   });
-  return el('div', { class: 'card' }, el('h2', {}, '새 계정'), form);
+  return card('새 계정', form);
 }

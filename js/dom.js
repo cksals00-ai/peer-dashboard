@@ -24,3 +24,23 @@ export function clear(node) {
 export function msg(kind, ...children) {
   return el('div', { class: `msg ${kind}`, role: kind === 'err' ? 'alert' : 'status' }, ...children);
 }
+
+// GS 리포트 모양의 카드: 위 머리줄(제목 + 오른쪽 도구) + 내용
+export function card(title, ...children) {
+  let right = null;
+  if (children.length && children[0] && children[0].__headRight) right = children.shift().node;
+  return el('section', { class: 'card' },
+    title ? el('div', { class: 'card-head' }, el('h2', { class: 'card-title' }, title), right) : null,
+    ...children);
+}
+
+export function headRight(node) {
+  return { __headRight: true, node };
+}
+
+// 제목줄: 큰 제목 + 작은 영문 부제 + 오른쪽 태그
+export function pageHeader(title, sub, right = null) {
+  return el('div', { class: 'page-header' },
+    el('div', { class: 'page-title' }, title, sub ? el('span', { class: 'sub' }, sub) : null),
+    right);
+}

@@ -1,5 +1,5 @@
 // 엑셀 올리기: 브라우저에서 읽기 → 형식 검사 → 미리보기 → 반영(숫자만 서버로)
-import { el, clear, msg } from '../dom.js';
+import { el, clear, msg, card, pageHeader } from '../dom.js';
 import { call, errorText } from '../api.js';
 import { readWorkbook } from '../xlsx-read.js';
 import { parseCollected } from '../parse-collected.js';
@@ -9,10 +9,11 @@ export function renderUpload(main, ctx) {
   clear(main);
   const out = el('div', { id: 'upload-out' });
   const fileInput = el('input', { type: 'file', accept: '.xlsx', id: 'file-input' });
-  main.append(el('div', { class: 'card' },
-    el('h2', {}, '엑셀 올리기'),
-    el('p', { class: 'note' }, '실적 취합 파일(1월~12월·누계 시트)을 고르세요. 파일은 이 브라우저에서 읽고, 숫자만 서버에 저장합니다. 사업장 현황 파일은 2단계에서 올릴 수 있습니다.'),
-    fileInput), out);
+  main.append(pageHeader('엑셀 올리기', 'UPLOAD'),
+    card('파일 고르기',
+      el('p', { class: 'note', style: 'margin:0 0 10px' }, '실적 취합 파일(1월~12월·누계 시트)을 고르세요. 파일은 이 브라우저에서 읽고, 숫자만 서버에 저장합니다. 사업장 현황 파일은 2단계에서 올릴 수 있습니다.'),
+      fileInput),
+    out);
 
   let current = null;
   fileInput.addEventListener('change', async () => {
@@ -53,7 +54,7 @@ export function renderUpload(main, ctx) {
       const me = mains.find((e) => e.name === ownSel.value);
       if (!me) { rep.append(el('p', { class: 'note' }, '우리 회사를 고르면 대표 숫자가 보입니다.')); return; }
       const m = d.months[String(d.baseMonth)][me.id];
-      rep.append(el('h2', {}, `${me.short} ${d.baseMonth}월 (올해)`), el('dl', { class: 'kv', id: 'rep-numbers' },
+      rep.append(el('div', { class: 'card-title', style: 'margin-bottom:8px' }, `${me.short} · ${d.baseMonth}월 · 올해`), el('dl', { class: 'kv', id: 'rep-numbers' },
         el('dt', {}, 'Occ'), el('dd', {}, fmtPct(m.occ.cur)),
         el('dt', {}, '객실수'), el('dd', {}, `${fmtInt(m.rn.total.cur)}실`),
         el('dt', {}, '매출'), el('dd', {}, `${fmtMillionFromThousand(m.rev.total.cur)}백만원`),
@@ -86,8 +87,7 @@ export function renderUpload(main, ctx) {
     });
 
     const warns = d.warnings || [];
-    out.append(el('div', { class: 'card' },
-      el('h2', {}, '미리보기'),
+    out.append(card('미리보기',
       el('div', { class: 'grid2' },
         el('dl', { class: 'kv' },
           el('dt', {}, '파일'), el('dd', {}, current.file.name),
