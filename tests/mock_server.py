@@ -217,7 +217,7 @@ class Api:
         if err:
             return err
         kind, period, data = req.get("kind"), str(req.get("period") or ""), req.get("data")
-        kinds = {"collected": r"\d{4}-\d{2}", "rates": r"\d{4}"}
+        kinds = {"collected": r"\d{4}-\d{2}", "rates": r"\d{4}", "status": r"\d{4}-\d{2}", "ota": r"\d{4}-\d{2}-\d{2}"}
         if kind not in kinds or not re.fullmatch(kinds[kind], period) or not isinstance(data, dict) or data.get("kind") != kind or data.get("period") != period:
             return {"ok": False, "error": "bad_request"}
         allp = self.s.load("data", {})

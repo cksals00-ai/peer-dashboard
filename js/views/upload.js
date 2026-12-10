@@ -4,6 +4,7 @@ import { call, errorText } from '../api.js';
 import { readWorkbook } from '../xlsx-read.js';
 import { parseCollected } from '../parse-collected.js';
 import { isRatesWorkbook, parseRates } from '../parse-rates.js';
+import { isStatusWorkbook, parseStatus } from '../parse-status.js';
 import { expandRates, monthsOf } from '../rates-model.js';
 import { fmtPct, fmtInt, fmtMillionFromThousand, fmtThousandFromWon } from '../format.js';
 
@@ -25,13 +26,54 @@ export function renderUpload(main, ctx) {
     out.append(el('p', { class: 'note' }, '읽는 중…'));
     try {
       current = { file: f, wb: await readWorkbook(await f.arrayBuffer()) };
-      if (isRatesWorkbook(current.wb)) showRates();
+      if (isStatusWorkbook(current.wb)) showStatus();
+      else if (isRatesWorkbook(current.wb)) showRates();
       else showPreview();
     } catch (e) {
       clear(out);
       out.append(msg('err', e.message || String(e)));
     }
   });
+
+  function showStatus() {
+    const res = parseStatus(current.wb, current.file.name);
+    clear(out);
+    if (!res.ok) {
+      out.append(msg('err', '올릴 수 없습니다. 아래를 고쳐 주세요.', el('ul', {}, res.errors.slice(0, 20).map((e) => el('li', {}, e)))));
+      return;
+    }
+    const d = res.data;
+    const status = el('div', { id: 'save-status' });
+    const saveBtn = el('button', { type: 'button', class: 'primary', id: 'save-btn' }, '반영');
+    saveBtn.addEventListener('click', async () => {
+      clear(status);
+      saveBtn.disabled = true;
+      status.append(el('p', { class: 'note' }, '저장하는 중…'));
+      try {
+        const r = await call('save_data', { kind: 'status', period: d.period, data: d, fileName: current.file.name });
+        clear(status);
+        if (!r.ok) { status.append(msg('err', errorText(r))); saveBtn.disabled = false; return; }
+        status.append(msg('ok', `사업장 현황 ${d.year}년 ${d.baseMonth}월 자료를 반영했습니다.`));
+        await ctx.reload('news');
+      } catch (e) {
+        clear(status);
+        status.append(msg('err', e.message || String(e)));
+        saveBtn.disabled = false;
+      }
+    });
+    const byRegion = {};
+    for (const p of d.properties) byRegion[p.region] = (byRegion[p.region] || 0) + 1;
+    out.append(card('미리보기 · 동종사 실적 현황(사업장별)',
+      el('dl', { class: 'kv' },
+        el('dt', {}, '파일'), el('dd', {}, current.file.name),
+        el('dt', {}, '기준'), el('dd', {}, `${d.year}년 ${d.baseMonth}월 (값이 있는 마지막 달)`),
+        el('dt', {}, '사업장'), el('dd', {}, `${d.properties.length}곳 · 소노 ${d.properties.filter((p) => p.own).length}곳`),
+        el('dt', {}, '지역'), el('dd', {}, Object.entries(byRegion).map(([g, n]) => `${g} ${n}`).join(' · '))),
+      (d.warnings || []).length ? msg('warn', `확인할 점 ${d.warnings.length}건`, el('ul', {}, d.warnings.slice(0, 10).map((w) => el('li', {}, w.text)))) : msg('ok', '형식 점검: 이상 없음'),
+      ctx.state.status ? msg('warn', '이미 올린 사업장 현황이 있습니다. 같은 달이면 이 파일로 바뀝니다.') : null,
+      el('div', { class: 'row' }, saveBtn),
+      status));
+  }
 
   function showRates(year) {
     const y = year || new Date().getFullYear();

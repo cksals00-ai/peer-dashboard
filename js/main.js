@@ -8,12 +8,12 @@ import { renderCompany } from './views/company.js';
 import { renderUpload } from './views/upload.js';
 import { renderUsers, ROLE_LABEL } from './views/users.js';
 import { renderRates } from './views/rates.js';
-import { renderNews } from './views/news.js';
+import { renderMarket } from './views/market.js';
 import { renderNewsConfig } from './views/news-config.js';
 import { renderWeather } from './views/weather.js';
 
 const app = document.getElementById('app');
-const state = { user: null, data: null, settings: {}, periods: [], meta: null, rates: null, ratesMeta: null };
+const state = { user: null, data: null, settings: {}, periods: [], meta: null, rates: null, ratesMeta: null, status: null, statusMeta: null };
 
 // 맨 위 네비게이터 화면 목록(준비 중인 화면은 흐리게 — GS와 같은 방식)
 const SCREENS = [
@@ -62,12 +62,14 @@ function logout() {
 }
 
 async function loadData() {
-  const [r, rr] = await Promise.all([call('get_data', { kind: 'collected' }), call('get_data', { kind: 'rates' })]);
+  const [r, rr, sr] = await Promise.all([call('get_data', { kind: 'collected' }), call('get_data', { kind: 'rates' }), call('get_data', { kind: 'status' })]);
   if (!r.ok) {
     if (r.error === 'unauthorized') clearSession();
     throw new Error(errorText(r));
   }
   state.rates = rr && rr.ok ? rr.data || null : null;
+  state.status = sr && sr.ok ? sr.data || null : null;
+  state.statusMeta = sr && sr.ok ? sr.meta || null : null;
   state.ratesMeta = rr && rr.ok ? rr.meta || null : null;
   state.data = r.data || null;
   state.settings = r.settings || {};
@@ -159,7 +161,7 @@ function route() {
   app.append(gsn, masthead, mobileBar, el('div', { class: 'app-shell' }, sidebar, main), footer);
 
   if (page === 'rates') renderRates(main, ctx);
-  else if (page === 'news') renderNews(main, ctx);
+  else if (page === 'news') renderMarket(main, ctx);
   else if (page === 'news-config') renderNewsConfig(main, ctx);
   else if (page === 'weather') renderWeather(main, ctx);
   else if (page === 'upload') renderUpload(main, ctx);

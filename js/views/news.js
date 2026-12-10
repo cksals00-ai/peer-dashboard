@@ -5,7 +5,7 @@ import { call, errorText } from '../api.js';
 import { TOPIC_COLOR, PRIORITY } from '../news-model.js';
 import { buildCompanyModel, periodLabel } from '../company-model.js';
 
-const view = { company: 'ALL', topic: '전체', days: 7 };
+const view = { company: 'ALL', topic: '전체', days: 7, scroll: false };
 let news = null;
 let loading = null;
 
@@ -22,6 +22,7 @@ export async function loadNews(refresh = false) {
 export function openNewsFor(company) {
   view.company = company;
   view.topic = '전체';
+  view.scroll = true; // 시장분석 화면에서 뉴스 부분으로 바로 내려감
   location.hash = '#news';
 }
 
@@ -154,6 +155,7 @@ export async function renderNews(main, ctx, { refresh = false } = {}) {
   }).filter(Boolean);
   const listBox = el('section', { id: 'news-list' }, tabs, groups.length ? groups : el('p', { class: 'note' }, '조건에 맞는 기사가 없습니다.'));
 
+  if (view.scroll) { view.scroll = false; setTimeout(() => listBox.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }
   main.append(head, featuredBox, listBox,
     el('p', { class: 'note' }, '기사 제목과 링크만 모읍니다(본문 저장 안 함). 주제는 제목 단어로 자동 분류합니다. 같은 기사는 한 번만 보입니다.'));
 }
