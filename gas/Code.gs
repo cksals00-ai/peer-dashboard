@@ -26,7 +26,7 @@ var HEADERS = {
   NEWS: ['id', 'published', 'company', 'topic', 'title', 'link', 'source', 'query', 'fetched_at'],
 };
 // 자료 종류와 기간 형식: 실적 취합 = YYYY-MM, 회원가 표준 양식 = YYYY
-var KINDS = { collected: /^\d{4}-\d{2}$/, rates: /^\d{4}$/ };
+var KINDS = { collected: /^\d{4}-\d{2}$/, rates: /^\d{4}$/, status: /^\d{4}-\d{2}$/, ota: /^\d{4}-\d{2}-\d{2}$/ };
 // 뉴스 기본값(회사·검색어는 비워 두고 관리자 화면에서 넣는다 — 공개 코드에 회사 이름을 두지 않기 위해)
 var NEWS_DEFAULT = {
   exclude: ['주가', '특징주', '목표주가', '증권', '상한가', '하한가', '시총', '채용', '부고', '봉사', '기부', '김장', '연탄', '장학금'],
