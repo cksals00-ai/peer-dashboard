@@ -12,7 +12,7 @@ export function loginShell(root, title, note, ...children) {
   root.append(el('div', { class: 'login-wrap' },
     el('div', { class: 'login' },
       el('span', { class: 'logo-mark' }, '동종사 실적'),
-      el('span', { class: 'team-tag' }, 'BENCHMARK'),
+      el('span', { class: 'team-tag' }, 'PRM RESEARCH'),
       el('h1', {}, title),
       note ? el('p', { class: 'note', style: 'margin-bottom:14px' }, note) : null,
       ...children)));

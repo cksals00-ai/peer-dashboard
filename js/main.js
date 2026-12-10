@@ -18,12 +18,11 @@ const state = { user: null, data: null, settings: {}, periods: [], meta: null, r
 // 맨 위 네비게이터 화면 목록(준비 중인 화면은 흐리게 — GS와 같은 방식)
 const SCREENS = [
   { key: 'company', label: '회사별 실적' },
-  { key: 'region', label: '지역 경쟁 지수', soon: true },
-  { key: 'rates', label: '회원가 분석' },
-  { key: 'news', label: '경쟁사 뉴스' },
+  { key: 'rates', label: '객실가 분석' },
+  { key: 'news', label: '시장분석' },
   { key: 'weather', label: '날씨' },
 ];
-const PAGE_TITLE = { company: '회사별 실적', rates: '회원가 분석', news: '경쟁사 뉴스', 'news-config': '뉴스 키워드', weather: '날씨', upload: '엑셀 올리기', users: '계정', password: '비밀번호' };
+const PAGE_TITLE = { company: '회사별 실적', rates: '객실가 분석', news: '시장분석', 'news-config': '뉴스 키워드', weather: '날씨', upload: '엑셀 올리기', users: '계정', password: '비밀번호' };
 const VIEW_PAGES = ['company', 'rates', 'news', 'weather'];
 
 const ctx = {
@@ -122,14 +121,14 @@ function route() {
     el('div', { class: 'gsn-right' }, adminLinks(page, 'gsn-item')));
   const gsn = el('nav', { class: 'gsn', 'aria-label': '화면' },
     el('div', { class: 'gsn-wrap' },
-      el('a', { class: 'gsn-brand', href: '#company' }, el('span', { class: 'gsn-brand-dot' }, '◈'), 'PEER BENCHMARK'),
+      el('a', { class: 'gsn-brand', href: '#company' }, el('span', { class: 'gsn-brand-dot' }, '◈'), 'SONO PRM Research'),
       links,
       el('button', { class: 'gsn-toggle', type: 'button', 'aria-label': '메뉴', onclick: () => links.classList.toggle('open') }, '☰')));
 
   // 2) 상단 바
   const masthead = el('header', { class: 'masthead' },
     el('div', { class: 'masthead-inner' },
-      el('div', { class: 'logo-wrap' }, el('div', { class: 'logo-mark' }, '동종사 실적'), el('div', { class: 'team-tag' }, `BENCHMARK · ${PAGE_TITLE[page]}`)),
+      el('div', { class: 'logo-wrap' }, el('div', { class: 'logo-mark' }, '동종사 실적'), el('div', { class: 'team-tag' }, `PRM RESEARCH · ${PAGE_TITLE[page]}`)),
       el('span', { class: 'page-badge' }, `◆ ${PAGE_TITLE[page]} · ${ym}`),
       el('div', { class: 'masthead-right' },
         el('span', { class: 'who' }, el('span', { class: 'live-dot' }), `${state.user.name} · ${ROLE_LABEL[state.user.role] || state.user.role}`),
@@ -155,7 +154,7 @@ function route() {
   const main = el('main', { class: 'main-content' });
 
   // 5) 푸터
-  const footer = el('footer', { class: 'site-footer' }, `PEER BENCHMARK · 대외비 · 부서 내부용 · 자료 기준 ${ym}`);
+  const footer = el('footer', { class: 'site-footer' }, `SONO PRM Research · 대외비 · 부서 내부용 · 자료 기준 ${ym}`);
 
   app.append(gsn, masthead, mobileBar, el('div', { class: 'app-shell' }, sidebar, main), footer);
 

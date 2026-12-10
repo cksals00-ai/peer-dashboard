@@ -12,8 +12,21 @@ function chip(label, on, onClick) {
   return el('button', { type: 'button', class: on ? 'chip on' : 'chip', 'aria-pressed': on ? 'true' : 'false', onclick: onClick }, label);
 }
 
+// 큰 글자 = 올해, 작은 줄 = 전년 값 · 전년 대비 증감
 function valueCell(c) {
-  return el('td', {}, c.value, el('span', { class: `d ${c.delta.dir || ''}` }, c.delta.text));
+  return el('td', {}, c.value, el('span', { class: 'd' },
+    el('span', { class: 'prev' }, `전년 ${c.prev}`), ' ', el('span', { class: c.delta.dir || '' }, c.delta.text)));
+}
+
+// 회사마다 고정 색(순위가 바뀌어도 색은 그대로). 우리 회사는 진한 파랑·굵게
+const OWN_COLOR = '#0b4f9c';
+const PALETTE = ['#e07b39', '#2a9d6f', '#8a63c7', '#d1495b', '#1b9aaa', '#a8743a', '#c2559a'];
+const SHOW_SUMMARY = false; // 핵심 요약: 지침 받을 때까지 숨김
+export function companyColors(data, own) {
+  const map = {};
+  let i = 0;
+  for (const e of mainEntities(data)) map[e.id] = e.name === own ? OWN_COLOR : PALETTE[i++ % PALETTE.length];
+  return map;
 }
 
 function kpiCard(cls, label, cell, unit) {
@@ -64,7 +77,7 @@ export function renderCompany(main, ctx) {
   }
   // 사이드바 섹션 이동
   if (subnav) {
-    for (const [id, t] of [['kpi-strip', '핵심 지표'], ['sec-summary', '핵심 요약'], ['sec-table', `${mainEntities(data).length}개사 비교`], ['sec-chart', '월별 추이'], ['sec-foot', '계산 방법 · 자료']]) {
+    for (const [id, t] of [...(SHOW_SUMMARY ? [['sec-summary', '핵심 요약']] : []), ['sec-table', `${mainEntities(data).length}개사 비교`], ['sec-chart', '월별 추이'], ['sec-foot', '계산 방법 · 자료']]) {
       subnav.append(el('button', { type: 'button', onclick: () => { const t2 = document.getElementById(id); if (t2) t2.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, t));
     }
   }
@@ -75,17 +88,13 @@ export function renderCompany(main, ctx) {
 
   // KPI 카드(우리 회사)
   const me = model.rows.find((r) => r.isOwn);
+  // 맨 위 우리 회사 카드는 뺌(사용자 지시). 우리 회사를 안 골랐을 때만 안내
   const kpis = me
-    ? el('div', { class: 'kpi-strip', id: 'kpi-strip' },
-      kpiCard('k-rev', `매출 · ${me.short}`, me.rev, '백만원'),
-      kpiCard('k-rn', '객실수', me.rn, '실'),
-      kpiCard('k-adr', 'ADR', me.adr, '천원'),
-      kpiCard('k-occ', view.segment === 'total' ? 'Occ' : 'Occ (전체)', me.occ, '%'),
-      kpiCard('k-share', '매출 점유율', me.share, '%'))
+    ? null
     : msg('warn', ctx.canUpload ? '우리 회사를 아직 고르지 않았습니다. 엑셀 올리기 화면에서 고를 수 있습니다.' : '우리 회사가 아직 정해지지 않았습니다.');
 
   // 핵심 요약
-  const summary = model.summary.length
+  const summary = SHOW_SUMMARY && model.summary.length
     ? card(`핵심 요약 · ${label}`, el('ul', { class: 'summary', id: 'summary' }, model.summary.map((s) => el('li', {}, s))))
     : null;
 
@@ -116,13 +125,13 @@ export function renderCompany(main, ctx) {
           el('th', {}, '회사'), el('th', {}, view.segment === 'total' ? 'Occ' : 'Occ(전체)'), el('th', {}, '객실수(실)'),
           el('th', {}, '매출(백만원)'), el('th', {}, 'ADR(천원)'), el('th', {}, '매출 점유율'))),
         el('tbody', {}, body))),
-    el('p', { class: 'note' }, '아래 작은 글자는 전년 같은 기간 대비(▲오름 ▼내림). 회사 줄을 누르면 회원/비회원으로 나눠 봅니다. 회사 이름 옆 「뉴스 n」은 최근 7일 기사 수이고, 누르면 그 회사 기사로 갑니다.'));
+    el('p', { class: 'note' }, '큰 글자는 올해, 작은 줄은 전년 같은 기간 값과 전년 대비 증감(▲오름 ▼내림). 회사 줄을 누르면 회원/비회원으로 나눠 봅니다. 회사 이름 옆 「뉴스 n」은 최근 7일 기사 수이고, 누르면 그 회사 기사로 갑니다.'));
 
   // 월별 추이
   const canvas = el('canvas', { id: 'trend-chart', 'aria-label': '월별 추이 그래프', role: 'img' });
-  const legend = el('div', { class: 'chart-legend' },
-    me ? el('span', {}, el('i', { class: 'legend-dot', style: 'background:var(--gold-bright)' }), me.short) : null,
-    el('span', {}, el('i', { class: 'legend-dot', style: 'background:var(--ink-muted)' }), me ? `다른 ${n - 1}개사` : `${n}개사`));
+  const colors = companyColors(data, own);
+  const legend = el('div', { class: 'chart-legend' }, mainEntities(data).map((e) => el('span', { class: e.name === own ? 'own-name' : '' },
+    el('i', { class: 'legend-dot', style: `background:${colors[e.id]}` }), e.short)));
   const chartCard = card(`월별 추이 · ${data.year}년 · ${segLabel}`,
     headRight(el('div', { class: 'chips', role: 'group', 'aria-label': '그래프 지표' },
       [['occ', 'Occ'], ['rev', '매출'], ['adr', 'ADR']].map(([k, t]) => chip(t, view.metric === k, () => { view.metric = k; rerender(); })))),
@@ -194,8 +203,7 @@ function drawChart(canvas, data, own) {
   }
   const cs = getComputedStyle(document.documentElement);
   const color = (name) => cs.getPropertyValue(name).trim();
-  const gold = color('--gold-bright');
-  const other = 'rgba(168, 172, 179, 0.45)';
+  const colors = companyColors(data, own);
   const tick = color('--ink-muted');
   const grid = color('--rule');
   const c = buildChart(data, view.metric, view.segment, own);
@@ -203,10 +211,10 @@ function drawChart(canvas, data, own) {
   const datasets = c.series.map((s) => ({
     label: s.short,
     data: s.values,
-    borderColor: s.isOwn ? gold : other,
-    backgroundColor: s.isOwn ? gold : other,
-    borderWidth: s.isOwn ? 3 : 1.5,
-    pointRadius: s.isOwn ? 3 : 0,
+    borderColor: colors[s.id],
+    backgroundColor: colors[s.id],
+    borderWidth: s.isOwn ? 3.5 : 2,
+    pointRadius: s.isOwn ? 3.5 : 2,
     pointHoverRadius: 5,
     tension: 0,
     order: s.isOwn ? 0 : 1,
@@ -222,7 +230,7 @@ function drawChart(canvas, data, own) {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: color('--bg-deep'),
+          backgroundColor: color('--bg-card'),
           borderColor: color('--gold'),
           borderWidth: 1,
           titleColor: color('--gold-bright'),

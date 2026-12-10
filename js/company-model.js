@@ -51,11 +51,11 @@ export function buildCompanyModel(data, { period = String(data.baseMonth), segme
     };
     return {
       id: e.id, name: e.name, short: e.short, isOwn: own != null && e.name === own, order,
-      occ: { value: fmtPct(m.occ.cur), delta: deltaPp(m.occ.cur, m.occ.prev) },
-      rn: { value: fmtInt(rn.cur), delta: deltaPct(rn.cur, rn.prev) },
-      rev: { value: fmtMillionFromThousand(rev.cur), delta: deltaPct(rev.cur, rev.prev) },
-      adr: { value: fmtThousandFromWon(adr.cur), delta: deltaPct(adr.cur, adr.prev) },
-      share: { value: fmtPct(share.cur), delta: deltaPp(share.cur, share.prev) },
+      occ: { value: fmtPct(m.occ.cur), prev: fmtPct(m.occ.prev), delta: deltaPp(m.occ.cur, m.occ.prev) },
+      rn: { value: fmtInt(rn.cur), prev: fmtInt(rn.prev), delta: deltaPct(rn.cur, rn.prev) },
+      rev: { value: fmtMillionFromThousand(rev.cur), prev: fmtMillionFromThousand(rev.prev), delta: deltaPct(rev.cur, rev.prev) },
+      adr: { value: fmtThousandFromWon(adr.cur), prev: fmtThousandFromWon(adr.prev), delta: deltaPct(adr.cur, adr.prev) },
+      share: { value: fmtPct(share.cur), prev: fmtPct(share.prev), delta: deltaPp(share.cur, share.prev) },
       raw: { occ: m.occ, rn, rev, adr, share, revYoy: yoyValue(rev.cur, rev.prev) },
     };
   });

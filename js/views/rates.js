@@ -23,7 +23,7 @@ export function renderRates(main, ctx) {
   clear(main);
   for (const s of [slot, mobileSlot, subnav]) if (s) clear(s);
   if (!data) {
-    main.append(pageHeader('회원가 분석', 'MEMBER RATE'),
+    main.append(pageHeader('객실가 분석', 'ROOM RATE'),
       card('자료 없음', ctx.canUpload
         ? el('p', {}, el('a', { href: '#upload' }, '엑셀 올리기'), ' 화면에서 회원가 표준 양식(요금표준 시트)을 올려 주세요.')
         : el('p', { class: 'note' }, '올리기 담당자가 회원가 표준 양식을 올리면 여기에 나옵니다.')));
@@ -64,7 +64,7 @@ export function renderRates(main, ctx) {
     }
   }
 
-  const header = pageHeader('회원가 분석', `MEMBER RATE · 기명 · ${companiesOf(rows).length} COMPANIES`,
+  const header = pageHeader('객실가 분석', `ROOM RATE · 회원(기명) · ${companiesOf(rows).length} COMPANIES`,
     el('div', { class: 'base-date-tag' }, '요금 월 ', el('strong', {}, ym(view.month)), ` · 성수기 ${view.season}`));
 
   // KPI
@@ -93,7 +93,7 @@ export function renderRates(main, ctx) {
     })));
   const matrix = card(`지역 × 시즌 회원가 지수 · ${ym(view.month)}`,
     el('div', { class: 'table-wrap' }, el('table', { class: 'data idx-table', id: 'rate-matrix' }, el('thead', {}, headRow), el('tbody', {}, bodyRows))),
-    el('p', { class: 'note' }, `큰 숫자 = 중간값 지수(${own || '우리'} 객실 요금 중간값 ÷ 같은 지역 경쟁사 중간값 × 100). 작은 숫자 = 최저가 지수 · 객실 수(우리:경쟁). 110 이상 금색, 90 이하 파랑. 칸을 누르면 아래 가격 사다리가 바뀝니다.`));
+    el('p', { class: 'note' }, `큰 숫자 = 중간값 지수(${own || '우리'} 객실 요금 중간값 ÷ 같은 지역 경쟁사 중간값 × 100). 작은 숫자 = 최저가 지수 · 객실 수(우리:경쟁). 110 이상 주황, 90 이하 파랑. 칸을 누르면 아래 가격 사다리가 바뀝니다.`));
   matrix.id = 'sec-matrix';
 
   // 가격 사다리
