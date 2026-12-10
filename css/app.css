@@ -334,3 +334,17 @@ table.heat td:first-child { text-align: left; font-family: var(--sans); }
 table.heat .sel { box-shadow: inset 0 0 0 2px var(--gold); }
 table.data tr.avg td { background: var(--bg-soft); font-weight: 700; color: var(--ink-soft); }
 @media (max-width: 1100px) { .grid2.charts { grid-template-columns: 1fr; } }
+
+.chart-legend .legend-item { background: none; border: 1px solid transparent; border-radius: 4px; padding: 2px 7px; font: inherit; font-family: var(--mono); font-size: 11.5px; color: var(--ink-soft); cursor: pointer; letter-spacing: 0; min-height: 0; }
+.chart-legend .legend-item:hover { background: var(--bg-soft); }
+.chart-legend .legend-item.faded { opacity: 0.5; }
+.chart-legend .legend-item.on { border-color: var(--rule-strong); background: var(--bg-soft); font-weight: 800; opacity: 1; }
+.chart-legend .legend-item.own-name { color: var(--gold-bright); font-weight: 800; cursor: default; }
+/* 비회원 날짜별 */
+.ota-heat th { white-space: nowrap; font-size: 11px; }
+.ota-heat th .dw { display: block; font-size: 10px; color: var(--ink-muted); font-weight: 600; }
+.ota-heat th.we, .ota-heat th.we .dw { color: var(--gold-bright); }
+.ota-heat td { font-size: 12px; padding: 6px 4px; min-width: 40px; }
+.ota-heat td .rg { display: block; font-size: 10.5px; color: var(--ink-muted); font-weight: 500; }
+.ota-heat tr.sel-row td:first-child { box-shadow: inset 3px 0 0 var(--gold); font-weight: 800; }
+.ota-heat td.avg-cell { font-weight: 900; background: var(--bg-soft); }

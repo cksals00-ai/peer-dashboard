@@ -13,7 +13,7 @@ import { renderNewsConfig } from './views/news-config.js';
 import { renderWeather } from './views/weather.js';
 
 const app = document.getElementById('app');
-const state = { user: null, data: null, settings: {}, periods: [], meta: null, rates: null, ratesMeta: null, status: null, statusMeta: null };
+const state = { user: null, data: null, settings: {}, periods: [], meta: null, rates: null, ratesMeta: null, status: null, statusMeta: null, ota: null };
 
 // 맨 위 네비게이터 화면 목록(준비 중인 화면은 흐리게 — GS와 같은 방식)
 const SCREENS = [
@@ -62,7 +62,7 @@ function logout() {
 }
 
 async function loadData() {
-  const [r, rr, sr] = await Promise.all([call('get_data', { kind: 'collected' }), call('get_data', { kind: 'rates' }), call('get_data', { kind: 'status' })]);
+  const [r, rr, sr, orr] = await Promise.all([call('get_data', { kind: 'collected' }), call('get_data', { kind: 'rates' }), call('get_data', { kind: 'status' }), call('get_data', { kind: 'ota' })]);
   if (!r.ok) {
     if (r.error === 'unauthorized') clearSession();
     throw new Error(errorText(r));
@@ -70,6 +70,7 @@ async function loadData() {
   state.rates = rr && rr.ok ? rr.data || null : null;
   state.status = sr && sr.ok ? sr.data || null : null;
   state.statusMeta = sr && sr.ok ? sr.meta || null : null;
+  state.ota = orr && orr.ok ? orr.data || null : null;
   state.ratesMeta = rr && rr.ok ? rr.meta || null : null;
   state.data = r.data || null;
   state.settings = r.settings || {};

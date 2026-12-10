@@ -11,10 +11,10 @@ import { fmtPct, fmtInt, fmtMillionFromThousand, fmtThousandFromWon } from '../f
 export function renderUpload(main, ctx) {
   clear(main);
   const out = el('div', { id: 'upload-out' });
-  const fileInput = el('input', { type: 'file', accept: '.xlsx', id: 'file-input' });
+  const fileInput = el('input', { type: 'file', accept: '.xlsx,.json', id: 'file-input' });
   main.append(pageHeader('엑셀 올리기', 'UPLOAD'),
     card('파일 고르기',
-      el('p', { class: 'note', style: 'margin:0 0 10px' }, '실적 취합 파일(1월~12월·누계 시트) 또는 회원가 표준 양식(요금표준 시트)을 고르세요. 파일은 이 브라우저에서 읽고, 숫자만 서버에 저장합니다. 사업장 현황 파일은 2단계에서 올릴 수 있습니다.'),
+      el('p', { class: 'note', style: 'margin:0 0 10px' }, '올릴 수 있는 파일: ① 실적 취합(1월~12월·누계 시트) ② 동종사 실적 현황(Occ·ADR·Revpar 시트) ③ 회원가 표준 양식(요금표준 시트) ④ 비회원 판매가(.json). 파일은 이 브라우저에서 읽고, 숫자만 서버에 저장합니다.'),
       fileInput),
     out);
 
@@ -25,6 +25,13 @@ export function renderUpload(main, ctx) {
     clear(out);
     out.append(el('p', { class: 'note' }, '읽는 중…'));
     try {
+      if (/\.json$/i.test(f.name)) {
+        let d = null;
+        try { d = JSON.parse(await f.text()); } catch (_) { d = null; }
+        current = { file: f };
+        showOta(d);
+        return;
+      }
       current = { file: f, wb: await readWorkbook(await f.arrayBuffer()) };
       if (isStatusWorkbook(current.wb)) showStatus();
       else if (isRatesWorkbook(current.wb)) showRates();
@@ -34,6 +41,53 @@ export function renderUpload(main, ctx) {
       out.append(msg('err', e.message || String(e)));
     }
   });
+
+  // 비회원 판매가(OTA 가격 수집을 권역·호텔·체크인별 최저가로 묶은 JSON)
+  function showOta(d) {
+    clear(out);
+    const ymd = /^\d{4}-\d{2}-\d{2}$/;
+    const errs = [];
+    if (!d || d.kind !== 'ota') errs.push('비회원 판매가 파일(kind=ota)이 아닙니다.');
+    else {
+      if (!ymd.test(d.period)) errs.push('수집일(period)이 YYYY-MM-DD가 아닙니다.');
+      if (!Array.isArray(d.dates) || !d.dates.length || !d.dates.every((x) => ymd.test(x))) errs.push('체크인 날짜 목록이 올바르지 않습니다.');
+      if (!Array.isArray(d.markets) || !d.markets.length) errs.push('권역이 없습니다.');
+      else for (const mk of d.markets) {
+        if (typeof mk.market !== 'string' || !Array.isArray(mk.hotels)) { errs.push('권역 형식이 올바르지 않습니다.'); break; }
+        const bad = mk.hotels.find((h) => typeof h.name !== 'string' || typeof h.own !== 'boolean' || !Array.isArray(h.min) || h.min.length !== d.dates.length || h.min.some((v) => v != null && !(typeof v === 'number' && v > 0)));
+        if (bad) { errs.push(`${mk.market}: 호텔 값 형식이 올바르지 않습니다.`); break; }
+      }
+    }
+    if (errs.length) { out.append(msg('err', '올릴 수 없습니다.', el('ul', {}, errs.map((e) => el('li', {}, e))))); return; }
+    const hotels = d.markets.flatMap((m) => m.hotels);
+    const status = el('div', { id: 'save-status' });
+    const saveBtn = el('button', { type: 'button', class: 'primary', id: 'save-btn' }, '반영');
+    saveBtn.addEventListener('click', async () => {
+      clear(status);
+      saveBtn.disabled = true;
+      status.append(el('p', { class: 'note' }, '저장하는 중…'));
+      try {
+        const r = await call('save_data', { kind: 'ota', period: d.period, data: d, fileName: current.file.name });
+        clear(status);
+        if (!r.ok) { status.append(msg('err', errorText(r))); saveBtn.disabled = false; return; }
+        status.append(msg('ok', `비회원 판매가(${d.period} 수집)를 반영했습니다.`));
+        await ctx.reload('rates');
+      } catch (e) {
+        clear(status);
+        status.append(msg('err', e.message || String(e)));
+        saveBtn.disabled = false;
+      }
+    });
+    out.append(card('미리보기 · 비회원 판매가(OTA)',
+      el('dl', { class: 'kv' },
+        el('dt', {}, '파일'), el('dd', {}, current.file.name),
+        el('dt', {}, '수집일'), el('dd', {}, d.period),
+        el('dt', {}, '체크인'), el('dd', {}, `${d.dates[0]} ~ ${d.dates[d.dates.length - 1]} (${d.dates.length}일)`),
+        el('dt', {}, '권역'), el('dd', {}, `${d.markets.length}곳`),
+        el('dt', {}, '호텔'), el('dd', {}, `${hotels.length}곳 · 소노 ${hotels.filter((h) => h.own).length}곳`)),
+      el('div', { class: 'row' }, saveBtn),
+      status));
+  }
 
   function showStatus() {
     const res = parseStatus(current.wb, current.file.name);

@@ -5,7 +5,7 @@ import { fmtDec } from '../format.js';
 import { loadNews, openNewsFor } from './news.js';
 import { recentFor, pickTop, spotlight } from '../news-model.js';
 
-const view = { period: null, segment: 'total', metric: 'occ', open: new Set(), showWarn: false };
+const view = { period: null, segment: 'total', metric: 'occ', open: new Set(), showWarn: false, focus: null };
 let chart = null;
 
 function chip(label, on, onClick) {
@@ -130,8 +130,11 @@ export function renderCompany(main, ctx) {
   // 월별 추이
   const canvas = el('canvas', { id: 'trend-chart', 'aria-label': '월별 추이 그래프', role: 'img' });
   const colors = companyColors(data, own);
-  const legend = el('div', { class: 'chart-legend' }, mainEntities(data).map((e) => el('span', { class: e.name === own ? 'own-name' : '' },
-    el('i', { class: 'legend-dot', style: `background:${colors[e.id]}` }), e.short)));
+  // 범례를 누르면 그 회사만 진하게(소노는 늘 진하게). 다시 누르면 풀림
+  const legend = el('div', { class: 'chart-legend' }, mainEntities(data).map((e) => el('button', {
+    type: 'button', class: `legend-item${e.name === own ? ' own-name' : ''}`, dataset: { id: e.id, own: e.name === own ? '1' : '' },
+    title: e.name === own ? '' : '눌러서 이 회사만 진하게', onclick: () => { if (e.name !== own) { view.focus = view.focus === e.id ? null : e.id; applyFocus(); } },
+  }, el('i', { class: 'legend-dot', style: `background:${colors[e.id]}` }), e.short)));
   const chartCard = card(`월별 추이 · ${data.year}년 · ${segLabel}`,
     headRight(el('div', { class: 'chips', role: 'group', 'aria-label': '그래프 지표' },
       [['occ', 'Occ'], ['rev', '매출'], ['adr', 'ADR']].map(([k, t]) => chip(t, view.metric === k, () => { view.metric = k; rerender(); })))),
@@ -213,11 +216,11 @@ function drawChart(canvas, data, own) {
     data: s.values,
     borderColor: colors[s.id],
     backgroundColor: colors[s.id],
-    borderWidth: s.isOwn ? 3.5 : 2,
-    pointRadius: s.isOwn ? 3.5 : 2,
+    borderWidth: 2,
+    pointRadius: 2,
     pointHoverRadius: 5,
     tension: 0,
-    order: s.isOwn ? 0 : 1,
+    _id: s.id, _own: s.isOwn, _color: colors[s.id],
   }));
   chart = new window.Chart(canvas, {
     type: 'line',
@@ -243,6 +246,36 @@ function drawChart(canvas, data, own) {
         x: { ticks: { color: tick }, grid: { color: grid } },
         y: { ticks: { color: tick, callback: (v) => fmtY(v) }, grid: { color: grid } },
       },
+      // 선을 눌러도 그 회사만 진하게
+      onClick: (evt) => {
+        const hit = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: false }, true)[0];
+        if (!hit) return;
+        const ds = chart.data.datasets[hit.datasetIndex];
+        if (ds._own) return;
+        view.focus = view.focus === ds._id ? null : ds._id;
+        applyFocus();
+      },
     },
   });
+  applyFocus();
+}
+
+const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`; };
+
+// 소노·고른 회사 = 진하게·굵게, 나머지 = 연하게·가늘게
+function applyFocus() {
+  if (!chart) return;
+  for (const ds of chart.data.datasets) {
+    const strong = ds._own || ds._id === view.focus;
+    ds.borderColor = strong ? ds._color : hexA(ds._color, 0.22);
+    ds.backgroundColor = ds.borderColor;
+    ds.borderWidth = ds._own ? 3.5 : strong ? 3 : 1.5;
+    ds.pointRadius = strong ? 3.5 : 0;
+    ds.order = ds._own ? 0 : strong ? 1 : 2;
+  }
+  chart.update('none');
+  for (const b of document.querySelectorAll('.chart-legend .legend-item')) {
+    b.classList.toggle('faded', !(b.dataset.own === '1' || b.dataset.id === view.focus));
+    b.classList.toggle('on', b.dataset.id === view.focus);
+  }
 }

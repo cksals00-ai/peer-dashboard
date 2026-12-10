@@ -73,8 +73,9 @@ export function indexMatrix(rows, { own, month, season }) {
       const compMed = median(comp);
       const ownMin = mine.length ? Math.min(...mine) : null;
       const compMin = comp.length ? Math.min(...comp) : null;
+      const compMax = comp.length ? Math.max(...comp) : null;
       cells[reg][b] = {
-        ownN: mine.length, compN: comp.length, ownMed, compMed, ownMin, compMin,
+        ownN: mine.length, compN: comp.length, ownMed, compMed, ownMin, compMin, compMax,
         compCompanies: [...new Set(here.filter((r) => r.company !== own).map((r) => r.company))],
         medIdx: mine.length && comp.length ? ratio(ownMed, compMed) : null,
         minIdx: mine.length && comp.length ? ratio(ownMin, compMin) : null,
