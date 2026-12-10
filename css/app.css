@@ -366,3 +366,5 @@ table.data tr.avg td { background: var(--bg-soft); font-weight: 700; color: var(
 .wx-row.k-rain { border-left-color: #2f80c8; } .wx-row.k-snow { border-left-color: #7f93ad; } .wx-row.k-heat { border-left-color: #d64545; } .wx-row.k-cold { border-left-color: #1aa3a3; }
 .chip.wk { color: var(--gold-bright); font-weight: 700; }
 @media (max-width: 1100px) { .wx-map-wrap { grid-template-columns: 1fr; } }
+
+.chart-svg .lb.own { fill: var(--gold-bright); font-weight: 900; }
