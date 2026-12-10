@@ -2,15 +2,28 @@
 // 머리(모니터링 라벨 + 큰 제목) → 🔥 오늘의 주요기사(카드 2열) → 회사 탭 → 회사별 목록(n Articles)
 import { el, clear, msg } from '../dom.js';
 import { call, errorText } from '../api.js';
+import { TOPIC_COLOR, PRIORITY } from '../news-model.js';
+import { buildCompanyModel, periodLabel } from '../company-model.js';
 
-export const TOPIC_COLOR = {
-  '상품·프로모션': '#e8a256', '개관·리뉴얼': '#4caf6f', '투자·매각': '#a892c8', '실적': '#5a9fc4',
-  '회원권': '#c9a063', '사고·이슈': '#e57373', '기타': '#7a7e85',
-};
-const PRIORITY = ['상품·프로모션', '개관·리뉴얼', '투자·매각', '사고·이슈', '실적', '회원권', '기타'];
 const view = { company: 'ALL', topic: '전체', days: 7 };
 let news = null;
 let loading = null;
+
+// 실적 화면과 같이 쓰는 기사 묶음(한 번 받아 두고 재사용)
+export async function loadNews(refresh = false) {
+  if (news && !refresh) return news;
+  loading = loading || call('get_news').finally(() => { loading = null; });
+  const r = await loading;
+  if (r.ok) news = r;
+  return r;
+}
+
+// 실적 화면에서 회사를 눌렀을 때: 그 회사 기사만 보이게 뉴스 화면으로
+export function openNewsFor(company) {
+  view.company = company;
+  view.topic = '전체';
+  location.hash = '#news';
+}
 
 const safeLink = (u) => (/^https?:\/\//.test(String(u)) ? String(u) : '#');
 const kst = (iso) => {
@@ -36,12 +49,16 @@ export async function renderNews(main, ctx, { refresh = false } = {}) {
   for (const s of [slot, mobileSlot, subnav]) if (s) clear(s);
   if (!news || refresh) {
     main.append(el('p', { class: 'note' }, '기사를 불러오는 중…'));
-    loading = loading || call('get_news').finally(() => { loading = null; });
-    const r = await loading;
+    const r = await loadNews(refresh);
     if (!r.ok) { clear(main); main.append(msg('err', errorText(r))); return; }
-    news = r;
     clear(main);
   }
+  if (view.company !== 'ALL' && !news.companies.includes(view.company)) view.company = 'ALL';
+  // 회사별 이번 달 실적(머리에 같이 보여 줌): 회사 짧은 이름이 같으면 연결
+  const data = ctx.state && ctx.state.data;
+  const perfLabel = data ? periodLabel(data, String(data.baseMonth)) : '';
+  const perf = {};
+  if (data) for (const r of buildCompanyModel(data, { period: String(data.baseMonth), segment: 'total', own: ctx.state.settings.ownCompany || null }).rows) perf[r.short] = r;
   const rerender = () => renderNews(main, ctx);
   const cutoff = Date.now() - view.days * 86400000;
   const inRange = news.items.filter((x) => new Date(x.published).getTime() >= cutoff);
@@ -121,8 +138,14 @@ export async function renderNews(main, ctx, { refresh = false } = {}) {
   const groups = (view.company === 'ALL' ? news.companies : [view.company]).map((c) => {
     const list = shown.filter((x) => x.company === c);
     if (!list.length) return null;
+    const p = perf[c];
+    const perfLine = p
+      ? el('a', { class: 'news-perf', href: '#company', title: '회사별 실적 화면으로' },
+        `${perfLabel} 매출 `, el('span', { class: p.rev.delta.dir || '' }, p.rev.delta.text),
+        ` · Occ ${p.occ.value} `, el('span', { class: p.occ.delta.dir || '' }, p.occ.delta.text))
+      : null;
     return el('div', { class: 'news-cat' },
-      el('div', { class: 'news-cat-head' }, el('span', { class: 'name' }, c), el('span', { class: 'count' }, `${list.length} Articles`)),
+      el('div', { class: 'news-cat-head' }, el('span', { class: 'name' }, c, perfLine), el('span', { class: 'count' }, `${list.length} Articles`)),
       list.map((x) => el('a', { class: 'news-row', href: safeLink(x.link), target: '_blank', rel: 'noopener noreferrer' },
         el('div', { class: 'main' },
           el('div', { class: 'tags' }, topicPill(x.topic, true), isNew(x.published) ? el('span', { class: 'new-pill' }, 'NEW') : null, el('span', { class: 'kw' }, `[${x.query}]`)),

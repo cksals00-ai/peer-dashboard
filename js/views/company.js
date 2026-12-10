@@ -2,6 +2,8 @@
 import { el, clear, msg, card, headRight, pageHeader } from '../dom.js';
 import { buildCompanyModel, buildChart, periodList, periodLabel, SEGMENTS, mainEntities } from '../company-model.js';
 import { fmtDec } from '../format.js';
+import { loadNews, openNewsFor } from './news.js';
+import { recentFor, pickTop, spotlight } from '../news-model.js';
 
 const view = { period: null, segment: 'total', metric: 'occ', open: new Set(), showWarn: false };
 let chart = null;
@@ -98,7 +100,7 @@ export function renderCompany(main, ctx) {
       class: `clickable${r.isOwn ? ' own' : ''}`, dataset: { id: r.id }, title: `${r.name} — 눌러서 회원/비회원 보기`,
       onclick: () => { if (opened) view.open.delete(r.id); else view.open.add(r.id); rerender(); },
     },
-    el('td', {}, `${opened ? '▾' : '▸'} ${r.short}`),
+    el('td', {}, `${opened ? '▾' : '▸'} ${r.short}`, el('span', { class: 'news-cell', dataset: { co: r.short, own: r.isOwn ? '1' : '' } })),
     valueCell(r.occ), valueCell(r.rn), valueCell(r.rev), valueCell(r.adr), valueCell(r.share)));
     if (opened) {
       for (const [nm, mdl] of [['회원', segM], ['비회원', segN], ['합계', segT]]) {
@@ -114,7 +116,7 @@ export function renderCompany(main, ctx) {
           el('th', {}, '회사'), el('th', {}, view.segment === 'total' ? 'Occ' : 'Occ(전체)'), el('th', {}, '객실수(실)'),
           el('th', {}, '매출(백만원)'), el('th', {}, 'ADR(천원)'), el('th', {}, '매출 점유율'))),
         el('tbody', {}, body))),
-    el('p', { class: 'note' }, '아래 작은 글자는 전년 같은 기간 대비(▲오름 ▼내림). 회사 줄을 누르면 회원/비회원으로 나눠 봅니다.'));
+    el('p', { class: 'note' }, '아래 작은 글자는 전년 같은 기간 대비(▲오름 ▼내림). 회사 줄을 누르면 회원/비회원으로 나눠 봅니다. 회사 이름 옆 「뉴스 n」은 최근 7일 기사 수이고, 누르면 그 회사 기사로 갑니다.'));
 
   // 월별 추이
   const canvas = el('canvas', { id: 'trend-chart', 'aria-label': '월별 추이 그래프', role: 'img' });
@@ -145,6 +147,37 @@ export function renderCompany(main, ctx) {
   foot.id = 'sec-foot';
   main.append(header, kpis, summary, table, chartCard, foot);
   drawChart(canvas, data, own);
+  // 뉴스는 따로 받아서 표와 요약에 붙인다(실적 화면을 먼저 보여 줌)
+  loadNews().then((res) => fillNews(res, segT.rows)).catch(() => fillNews(null, segT.rows));
+}
+
+const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+function fillNews(res, totalRows) {
+  const table = document.getElementById('company-table');
+  if (!table) return; // 그새 다른 화면으로 이동
+  const items = res && res.ok ? res.items : null;
+  const tracked = res && res.ok ? res.companies : [];
+  for (const span of table.querySelectorAll('span.news-cell')) {
+    const co = span.dataset.co;
+    clear(span);
+    if (!items || span.dataset.own || !tracked.includes(co)) continue;
+    const list = recentFor(items, co);
+    if (!list.length) continue;
+    const top = pickTop(list);
+    span.append(el('button', {
+      type: 'button', class: 'news-link', title: top ? `최근 7일 기사 ${list.length}건 · 「${top.title}」` : '',
+      onclick: (ev) => { ev.stopPropagation(); openNewsFor(co); },
+    }, `뉴스 ${list.length} ›`));
+  }
+  const ul = document.getElementById('summary');
+  if (!ul || !items) return;
+  const s = spotlight(totalRows, items);
+  if (!s) return;
+  ul.append(el('li', { class: 'summary-news' },
+    `뉴스: ${s.row.short}(매출 ${s.row.rev.delta.text}, 증감률 ${s.rank}위) — `,
+    el('button', { type: 'button', class: 'news-link', onclick: () => openNewsFor(s.row.short) }, `「${cut(s.top.title, 38)}」`),
+    s.count > 1 ? ` 외 ${s.count - 1}건` : ''));
 }
 
 function fmtY(v) {
