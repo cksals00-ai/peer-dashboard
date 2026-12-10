@@ -78,7 +78,7 @@ export async function renderWeather(main, ctx) {
     [...sel].sort((a, b) => (b.kind ? 1 : 0) - (a.kind ? 1 : 0)).map((r) => el('div', { class: `wx-row${r.kind ? ` k-${r.kind}` : ''}` },
       el('span', { class: 'ic' }, r.d ? sky(r.d.code).icon : '·'),
       el('span', { class: 'nm' }, r.place, el('span', { class: 'rg' }, r.region)),
-      el('span', { class: 'tp' }, r.d ? `${t(r.d.tmax)} / ${t(r.d.tmin)}` : '-'),
+      el('span', { class: 'tp' }, r.d ? [el('b', { class: 'hi' }, t(r.d.tmax)), ' / ', el('b', { class: 'lo' }, t(r.d.tmin))] : '-'),
       el('span', { class: 'pp' }, r.d ? (r.d.snow > 0 ? `눈 ${fmtDec(r.d.snow, 1)}cm` : r.d.rain >= 1 ? `비 ${fmtDec(r.d.rain, 0)}mm` : r.d.pop != null ? `${r.d.pop}%` : '-') : '-'))),
     el('div', { class: 'wx-list-head', style: 'margin-top:12px' }, '앞으로 10일 금·토 주의'),
     alerts.length
@@ -94,9 +94,9 @@ export async function renderWeather(main, ctx) {
   const regionCards = regions.map((r) => el('div', { class: 'wx-card' },
     el('div', { class: 'wx-card-head' }, el('span', { class: 'name' }, r.region), el('span', { class: 'place' }, r.place)),
     el('div', { class: 'wx-strip' }, r.days.map((d) => el('div', { class: `wx-day${d.dow === '금' || d.dow === '토' ? ' wk' : ''}`, title: `${d.date} ${sky(d.code).text} · 비 ${d.rain ?? '-'}mm · 눈 ${d.snow ?? '-'}cm` },
-      el('div', { class: 'd' }, `${d.date.slice(8)} ${d.dow}`),
+      el('div', { class: 'd' }, d.date.slice(8), el('span', {}, d.dow)),
       el('div', { class: 'i' }, sky(d.code).icon),
-      el('div', { class: 'tt' }, el('b', {}, t(d.tmax)), ' ', el('span', {}, t(d.tmin))),
+      el('div', { class: 'tt' }, el('b', { class: 'hi' }, t(d.tmax)), el('b', { class: 'lo' }, t(d.tmin))),
       el('div', { class: 'p' }, d.pop == null ? '-' : `${d.pop}%`))))));
   const regionBox = el('section', { id: 'wx-regions' },
     el('div', { class: 'sec-head' }, el('i', { class: 'bar' }), el('h3', {}, '지역별 10일 예보'), el('span', { class: 'en' }, '최고/최저 · 강수확률 · 금·토 금색')),
@@ -165,8 +165,11 @@ async function drawMap(box, pts) {
     if (p.kind) m += `<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="${c}" stroke-width="3" opacity="0.9"/>`;
     m += `<circle cx="${x}" cy="${y}" r="5.5" fill="${c}" stroke="#fff" stroke-width="2"/>`;
     const d = p.d;
-    const txt = d ? `${sky(d.code).icon} ${p.place} ${d.tmax == null ? '-' : Math.round(d.tmax)}°/${d.tmin == null ? '-' : Math.round(d.tmin)}°${d.pop != null && d.pop >= 40 ? ` ☂${d.pop}%` : ''}` : p.place;
-    m += `<text x="${x + dx}" y="${y + dy}" text-anchor="${anchor}" class="mp${p.kind ? ' warn' : ''}">${esc(txt)}</text>`;
+    const deg = (v) => (v == null ? '-' : `${Math.round(v)}°`);
+    m += `<text x="${x + dx}" y="${y + dy - 6}" text-anchor="${anchor}" class="mp${p.kind ? ' warn' : ''}">${esc(d ? `${sky(d.code).icon} ${p.place}` : p.place)}</text>`;
+    if (d) {
+      m += `<text x="${x + dx}" y="${y + dy + 12}" text-anchor="${anchor}" class="mt"><tspan class="hi">${deg(d.tmax)}</tspan><tspan class="sep"> / </tspan><tspan class="lo">${deg(d.tmin)}</tspan>${d.pop != null && d.pop >= 40 ? `<tspan class="pp"> ☂${d.pop}%</tspan>` : ''}</text>`;
+    }
   }
   m += '</svg>';
   box.innerHTML = m;
