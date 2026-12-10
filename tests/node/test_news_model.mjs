@@ -28,3 +28,17 @@ test('요약 뉴스 한 줄: 증감률 높은 경쟁사부터, 기사 있는 회
   assert.equal(s.count, 1);
   assert.equal(spotlight([row('우리', 0.1, true)], ITEMS, { now: NOW }), null);
 });
+
+test('관련 없는 기사 거르기', async () => {
+  const { isRelevant } = await import('../../js/news-model.js');
+  assert.equal(isRelevant({ title: '가나리조트, 겨울 할인', query: '가나리조트', source: 'A' }), true);
+  assert.equal(isRelevant({ title: '다라호텔, 겨울 할인', query: '가나리조트', source: 'A' }), false); // 제목에 검색어 없음
+  const { relevantItems } = await import('../../js/news-model.js');
+  const two = [{ company: '가나', title: '가나호텔앤리조트, 할인', query: '가나리조트' }, { company: '가나', title: '가나호텔 새 단장', query: '가나호텔' }];
+  assert.equal(relevantItems(two).length, 2); // 다른 검색어(가나호텔)가 제목에 있으면 남김
+  const one = [{ company: '가나', title: '다라리조트 연말 이벤트', query: '가나호텔' }];
+  assert.equal(relevantItems(one).length, 0);
+  assert.equal(relevantItems(one, [['가나', '가나호텔', '다라리조트']]).length, 1); // 서버 검색어 목록에 있는 브랜드면 남김
+  assert.equal(isRelevant({ title: '[소비] 갑호텔, 을랜드, 가나리조트, 병타워', query: '가나리조트', source: 'A' }), false); // 모음 기사
+  assert.equal(isRelevant({ title: '가나리조트 가볼만한곳', query: '가나리조트', source: '판다랭크' }), false); // 블로그성
+});

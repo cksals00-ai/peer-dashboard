@@ -28,3 +28,24 @@ export function spotlight(rows, items, { days = 7, now = Date.now() } = {}) {
   }
   return null;
 }
+
+// 관련 없는 기사 거르기: ① 그 회사 검색어가 하나도 제목에 없음(본문에만 언급) ② 여러 브랜드를 늘어놓은 모음 기사 ③ 블로그성 사이트
+// 회사 검색어 = 서버가 보내 준 회사별 검색어 목록(keywords). 없으면 그 회사 기사들을 찾아 준 검색어 + 회사 이름
+const BLOCK_SOURCES = ['판다랭크'];
+const squash = (t) => String(t || '').replace(/\s+/g, '');
+export function isRelevant(x, words = [squash(x.query)]) {
+  const t = squash(x.title);
+  if (words.length && !words.some((w) => w && t.includes(w))) return false;
+  if ((String(x.title || '').match(/[,·]/g) || []).length >= 3) return false;
+  if (BLOCK_SOURCES.includes(String(x.source || '').trim())) return false;
+  return true;
+}
+export function relevantItems(items, keywords) {
+  const words = {};
+  for (const list of keywords || []) if (Array.isArray(list) && list.length) words[list[0]] = new Set(list.map(squash));
+  for (const x of items || []) if (!keywords) (words[x.company] = words[x.company] || new Set([squash(x.company)])).add(squash(x.query));
+  return (items || []).filter((x) => isRelevant(x, [...(words[x.company] || [])]));
+}
+
+// 구글 뉴스 주소가 막힐 때 쓰는 보조 링크(네이버 뉴스에서 제목으로 찾기)
+export const naverSearch = (title) => `https://search.naver.com/search.naver?where=news&query=${encodeURIComponent(String(title || '').slice(0, 60))}`;

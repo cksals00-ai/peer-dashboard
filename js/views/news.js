@@ -2,7 +2,7 @@
 // 머리(모니터링 라벨 + 큰 제목) → 🔥 오늘의 주요기사(카드 2열) → 회사 탭 → 회사별 목록(n Articles)
 import { el, clear, msg } from '../dom.js';
 import { call, errorText } from '../api.js';
-import { TOPIC_COLOR, PRIORITY } from '../news-model.js';
+import { TOPIC_COLOR, PRIORITY, relevantItems, naverSearch } from '../news-model.js';
 import { buildCompanyModel, periodLabel } from '../company-model.js';
 
 const view = { company: 'ALL', topic: '전체', days: 7, scroll: false };
@@ -62,7 +62,9 @@ export async function renderNews(main, ctx, { refresh = false } = {}) {
   if (data) for (const r of buildCompanyModel(data, { period: String(data.baseMonth), segment: 'total', own: ctx.state.settings.ownCompany || null }).rows) perf[r.short] = r;
   const rerender = () => renderNews(main, ctx);
   const cutoff = Date.now() - view.days * 86400000;
-  const inRange = news.items.filter((x) => new Date(x.published).getTime() >= cutoff);
+  const items = relevantItems(news.items, news.keywords);
+  const hidden = news.items.length - items.length;
+  const inRange = items.filter((x) => new Date(x.published).getTime() >= cutoff);
   const byTopic = view.topic === '전체' ? inRange : inRange.filter((x) => x.topic === view.topic);
   const shown = view.company === 'ALL' ? byTopic : byTopic.filter((x) => x.company === view.company);
 
@@ -99,7 +101,7 @@ export async function renderNews(main, ctx, { refresh = false } = {}) {
       el('div', { class: 'news-kicker' }, 'COMPETITOR NEWS MONITORING · ', el('span', { class: 'gold' }, todayLabel())),
       el('h2', { class: 'news-title' }, '오늘의 ', el('em', {}, '경쟁사 뉴스'))),
     el('div', { class: 'news-meta' },
-      el('div', {}, `구글 뉴스 · 검색어 ${news.queryCount}개 · ${news.companies.length}개 회사`),
+      el('div', {}, `구글 뉴스 · 검색어 ${news.queryCount}개 · ${news.companies.length}개 회사${hidden ? ` · 관련 적은 기사 ${hidden}건 숨김` : ''}`),
       // 수집 트리거는 atHour(7): 구글이 07~08시 사이 한 번 실행
       el('div', {}, `매일 오전 7~8시 자동 수집 · ${news.lastRun ? `${news.lastRun} 업데이트` : '아직 수집 전'}`),
       adminTools));
@@ -147,17 +149,19 @@ export async function renderNews(main, ctx, { refresh = false } = {}) {
       : null;
     return el('div', { class: 'news-cat' },
       el('div', { class: 'news-cat-head' }, el('span', { class: 'name' }, c, perfLine), el('span', { class: 'count' }, `${list.length} Articles`)),
-      list.map((x) => el('a', { class: 'news-row', href: safeLink(x.link), target: '_blank', rel: 'noopener noreferrer' },
-        el('div', { class: 'main' },
+      // 줄 = 원문 링크(제목 부분) + 오른쪽 보조 링크. 링크 안에 링크를 넣지 않도록 줄 자체는 div
+      list.map((x) => el('div', { class: 'news-row' },
+        el('a', { class: 'main', href: safeLink(x.link), target: '_blank', rel: 'noopener noreferrer' },
           el('div', { class: 'tags' }, topicPill(x.topic, true), isNew(x.published) ? el('span', { class: 'new-pill' }, 'NEW') : null, el('span', { class: 'kw' }, `[${x.query}]`)),
           el('div', { class: 'title' }, x.title)),
-        el('div', { class: 'side' }, el('span', { class: 'src' }, x.source), el('span', { class: 'date' }, `${kst(x.published)} ↗`)))));
+        el('div', { class: 'side' }, el('span', { class: 'src' }, x.source), el('span', { class: 'date' }, `${kst(x.published)} ↗`),
+          el('a', { class: 'alt-link', href: naverSearch(x.title), target: '_blank', rel: 'noopener noreferrer', title: '원문 링크가 안 열리면 네이버 뉴스에서 같은 제목으로 찾기' }, '네이버에서 찾기')))));
   }).filter(Boolean);
   const listBox = el('section', { id: 'news-list' }, tabs, groups.length ? groups : el('p', { class: 'note' }, '조건에 맞는 기사가 없습니다.'));
 
   if (view.scroll) { view.scroll = false; setTimeout(() => listBox.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }
   main.append(head, featuredBox, listBox,
-    el('p', { class: 'note' }, '기사 제목과 링크만 모읍니다(본문 저장 안 함). 주제는 제목 단어로 자동 분류합니다. 같은 기사는 한 번만 보입니다.'));
+    el('p', { class: 'note' }, '기사 제목과 링크만 모읍니다(본문 저장 안 함). 주제는 제목 단어로 자동 분류합니다. 같은 기사는 한 번만 보입니다. 회사 이름이 제목에 없는 기사·여러 브랜드를 묶은 기사·블로그성 기사는 숨깁니다. 원문 링크는 구글 뉴스를 거치므로 가끔 막히면 「네이버에서 찾기」를 누르세요.'));
 }
 
 export function resetNewsCache() {

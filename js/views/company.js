@@ -3,7 +3,7 @@ import { el, clear, msg, card, headRight, pageHeader } from '../dom.js';
 import { buildCompanyModel, buildChart, periodList, periodLabel, SEGMENTS, mainEntities } from '../company-model.js';
 import { fmtDec } from '../format.js';
 import { loadNews, openNewsFor } from './news.js';
-import { recentFor, pickTop, spotlight } from '../news-model.js';
+import { recentFor, pickTop, spotlight, relevantItems } from '../news-model.js';
 
 const view = { period: null, segment: 'total', metric: 'occ', open: new Set(), showWarn: false, focus: null };
 let chart = null;
@@ -176,7 +176,7 @@ const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 function fillNews(res, totalRows) {
   const table = document.getElementById('company-table');
   if (!table) return; // 그새 다른 화면으로 이동
-  const items = res && res.ok ? res.items : null;
+  const items = res && res.ok ? relevantItems(res.items, res.keywords) : null;
   const tracked = res && res.ok ? res.companies : [];
   for (const span of table.querySelectorAll('span.news-cell')) {
     const co = span.dataset.co;

@@ -632,7 +632,7 @@ function getNews_(req) {
   return {
     ok: true,
     items: items,
-    companies: cfg.companies.map(function (c) { return c.name; }),
+    companies: cfg.companies.map(function (c) { return c.name; }), keywords: cfg.companies.map(function (c) { return [c.name].concat(c.queries || []); }),
     topics: cfg.topics.map(function (t) { return t.name; }).concat(['기타']),
     queryCount: cfg.companies.reduce(function (n, c) { return n + (c.queries || []).length; }, 0),
     lastRun: PropertiesService.getScriptProperties().getProperty('NEWS_LAST_RUN') || '',
