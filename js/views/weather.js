@@ -5,7 +5,9 @@ import { POINTS, sky, toDays, weekendAlerts, archiveDays, monthSummary, monthRan
 import { fmtDec } from '../format.js';
 
 let cache = null; // { at, forecast, last, prev }
-const KIND_COLOR = { rain: '#5a9fc4', snow: '#e0e0e3', heat: '#e57373', cold: '#7ec8e3' };
+const view = { day: null };
+let korea = null; // 한국 윤곽(세계 지도 자료에서 대한민국만)
+const KIND_COLOR = { rain: '#2f80c8', snow: '#7f93ad', heat: '#d64545', cold: '#1aa3a3' };
 
 async function getJson(url) {
   const res = await fetch(url);
@@ -40,7 +42,7 @@ export async function renderWeather(main, ctx) {
   const regions = POINTS.map((p, i) => ({ ...p, days: w.forecast[i] ? toDays(w.forecast[i].daily) : [] }));
   const alerts = weekendAlerts(regions);
   if (subnav) {
-    for (const [id, label] of [['wx-alerts', '주말 날씨 주의'], ['wx-regions', '지역별 10일'], ['wx-month', '지난달 요약']]) {
+    for (const [id, label] of [['wx-alerts', '사업장 날씨 지도'], ['wx-regions', '지역별 10일'], ['wx-month', '지난달 요약']]) {
       subnav.append(el('button', { type: 'button', onclick: () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, label));
     }
   }
@@ -53,14 +55,40 @@ export async function renderWeather(main, ctx) {
       el('h2', { class: 'news-title' }, '이번 주 ', el('em', {}, '지역 날씨'))),
     el('div', { class: 'news-meta' }, el('div', {}, `지역 ${POINTS.length}곳 · 10일 예보`), el('div', {}, `${String(at.getUTCHours()).padStart(2, '0')}:${String(at.getUTCMinutes()).padStart(2, '0')} 불러옴`)));
 
-  // 🔥 주말 날씨 주의
-  const alertCards = alerts.slice(0, 8).map((a) => el('div', { class: 'feat-card', style: `border-left-color:${KIND_COLOR[a.kind]}` },
-    el('div', { class: 'feat-body' },
-      el('div', { class: 'tags' }, el('span', { class: 'pill', style: `background:${KIND_COLOR[a.kind]};color:#0d0d0d` }, { rain: '비', snow: '눈', heat: '더위', cold: '추위' }[a.kind]), el('span', { class: 'kw' }, `[${a.region} · ${a.place}]`)),
-      el('div', { class: 'feat-title' }, `${a.date.slice(5).replace('-', '.')} (${a.dow}) ${sky(a.code).icon} ${a.why.join(' · ')}`))));
+  // 한국 지도: 고른 날의 사업장별 날씨 + 주의 표시(오른쪽 목록)
+  const days0 = regions[0] ? regions[0].days : [];
+  if (view.day == null || view.day >= days0.length) { const sat = days0.findIndex((d) => d.dow === '토'); view.day = sat >= 0 ? sat : 0; }
+  const rerender = () => renderWeather(main, ctx);
+  const dayChips = el('div', { class: 'chips' }, days0.map((d, i) => el('button', {
+    type: 'button', class: `chip${view.day === i ? ' on' : ''}${d.dow === '금' || d.dow === '토' ? ' wk' : ''}`,
+    onclick: () => { view.day = i; rerender(); },
+  }, `${d.date.slice(5).replace('-', '.')} ${d.dow}`)));
+  const alertOf = (d) => {
+    if (!d) return null;
+    if (d.snow > 0) return 'snow';
+    if (d.rain >= 5 || d.pop >= 60) return 'rain';
+    if (d.tmax >= 33) return 'heat';
+    if (d.tmin <= -12) return 'cold';
+    return null;
+  };
+  const sel = regions.map((r) => ({ ...r, d: r.days[view.day], kind: alertOf(r.days[view.day]) }));
+  const mapBox = el('div', { class: 'wx-map' }, el('p', { class: 'note' }, '지도를 불러오는 중…'));
+  const dayList = el('div', { class: 'wx-daylist' },
+    el('div', { class: 'wx-list-head' }, `${days0[view.day] ? `${days0[view.day].date.slice(5).replace('-', '.')} (${days0[view.day].dow})` : ''} 사업장 날씨`),
+    [...sel].sort((a, b) => (b.kind ? 1 : 0) - (a.kind ? 1 : 0)).map((r) => el('div', { class: `wx-row${r.kind ? ` k-${r.kind}` : ''}` },
+      el('span', { class: 'ic' }, r.d ? sky(r.d.code).icon : '·'),
+      el('span', { class: 'nm' }, r.place, el('span', { class: 'rg' }, r.region)),
+      el('span', { class: 'tp' }, r.d ? `${t(r.d.tmax)} / ${t(r.d.tmin)}` : '-'),
+      el('span', { class: 'pp' }, r.d ? (r.d.snow > 0 ? `눈 ${fmtDec(r.d.snow, 1)}cm` : r.d.rain >= 1 ? `비 ${fmtDec(r.d.rain, 0)}mm` : r.d.pop != null ? `${r.d.pop}%` : '-') : '-'))),
+    el('div', { class: 'wx-list-head', style: 'margin-top:12px' }, '앞으로 10일 금·토 주의'),
+    alerts.length
+      ? alerts.slice(0, 10).map((a) => el('div', { class: `wx-row k-${a.kind}` }, el('span', { class: 'ic' }, sky(a.code).icon), el('span', { class: 'nm' }, `${a.date.slice(5).replace('-', '.')}(${a.dow}) ${a.place}`), el('span', { class: 'why' }, a.why.join(' · '))))
+      : el('p', { class: 'note' }, '없음'));
   const alertBox = el('section', { id: 'wx-alerts' },
-    el('div', { class: 'sec-head' }, el('i', { class: 'bar' }), el('h3', {}, '🔥 주말 날씨 주의'), el('span', { class: 'en' }, 'Fri · Sat, next 10 days')),
-    alertCards.length ? el('div', { class: 'feat-grid' }, alertCards) : el('p', { class: 'note' }, '앞으로 10일 동안 금·토 날씨 주의(비·눈 60%↑, 비 5mm↑, 눈, 33℃↑, -12℃↓)가 없습니다.'));
+    el('div', { class: 'sec-head' }, el('i', { class: 'bar' }), el('h3', {}, '사업장 날씨 지도'), el('span', { class: 'en' }, '날짜를 고르면 지도가 바뀝니다 · 색 테두리 = 비·눈·더위·추위 주의')),
+    dayChips,
+    el('div', { class: 'wx-map-wrap' }, mapBox, dayList));
+  drawMap(mapBox, sel);
 
   // 지역별 10일
   const regionCards = regions.map((r) => el('div', { class: 'wx-card' },
@@ -96,4 +124,50 @@ export async function renderWeather(main, ctx) {
 
   main.append(head, alertBox, regionBox, monthCard,
     el('p', { class: 'note' }, '날씨 자료: Open-Meteo.com (CC BY 4.0) · 대표 지점 1곳씩이라 같은 지역 안에서도 차이가 있을 수 있습니다.'));
+}
+
+// 세계 지도 자료(world-atlas 50m, TopoJSON)에서 대한민국(410) 윤곽만 꺼낸다
+async function koreaRings() {
+  if (korea) return korea;
+  const topo = await getJson('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json');
+  const [kx, ky] = topo.transform.scale;
+  const [tx, ty] = topo.transform.translate;
+  const arcs = topo.arcs.map((arc) => { let x = 0; let y = 0; return arc.map(([a, b]) => { x += a; y += b; return [x * kx + tx, y * ky + ty]; }); });
+  const ring = (ids) => { const out = []; ids.forEach((i, k) => { const a = i < 0 ? [...arcs[~i]].reverse() : arcs[i]; out.push(...(k ? a.slice(1) : a)); }); return out; };
+  const g = topo.objects.countries.geometries.find((x) => String(x.id) === '410');
+  const polys = g.type === 'Polygon' ? [g.arcs] : g.arcs;
+  korea = polys.map((poly) => poly.map(ring));
+  return korea;
+}
+
+// 메르카토르 투영으로 그린다(경도 124.4~130.2, 위도 33.0~38.75: 울릉·독도는 화면 밖)
+async function drawMap(box, pts) {
+  let rings;
+  try { rings = await koreaRings(); } catch (e) { box.replaceChildren(el('p', { class: 'note' }, '지도 자료를 불러오지 못했습니다.')); return; }
+  const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * (180 / Math.PI);
+  const L0 = 124.4; const L1 = 130.2; const Y0 = merc(33.0); const Y1 = merc(38.75);
+  const W = 560; const H = Math.round(W * ((Y1 - Y0) / (L1 - L0)));
+  const X = (lon) => ((lon - L0) / (L1 - L0)) * W;
+  const Y = (lat) => ((Y1 - merc(lat)) / (Y1 - Y0)) * H;
+  const esc = (t2) => String(t2).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const path = rings.map((poly) => poly.map((r) => `M${r.map(([lo, la]) => `${X(lo).toFixed(1)},${Y(la).toFixed(1)}`).join('L')}Z`).join('')).join('');
+  // 글자 자리(겹치지 않게 지점마다 방향을 정함): [dx, dy, 정렬]
+  const LAB = { 고양: [-10, 4, 'end'], 해운대: [10, 4, 'start'], 비발디: [10, 4, 'start'], 양평: [-10, 12, 'end'], 델피노: [-10, -4, 'end'], 양양: [10, 6, 'start'],
+    삼척: [10, 4, 'start'], 단양: [10, 4, 'start'], 천안: [-10, 4, 'end'], 청송: [10, 4, 'start'], 경주: [10, 6, 'start'], 거제: [10, 12, 'start'],
+    남해: [6, 22, 'start'], 여수: [-10, 16, 'end'], 진도: [-10, 4, 'end'], 변산: [-10, 4, 'end'], '제주 함덕': [10, -2, 'start'], '서귀포 표선': [10, 14, 'start'] };
+  let m = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="사업장 날씨 지도">`;
+  m += `<rect x="0" y="0" width="${W}" height="${H}" fill="#eaf2fb"/>`;
+  m += `<path d="${path}" fill="#ffffff" stroke="#9fb6d3" stroke-width="1.2" stroke-linejoin="round"/>`;
+  for (const p of pts) {
+    const x = X(p.lon); const y = Y(p.lat);
+    const [dx, dy, anchor] = LAB[p.place] || [10, 4, 'start'];
+    const c = p.kind ? KIND_COLOR[p.kind] : '#1f5fae';
+    if (p.kind) m += `<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="${c}" stroke-width="3" opacity="0.9"/>`;
+    m += `<circle cx="${x}" cy="${y}" r="5.5" fill="${c}" stroke="#fff" stroke-width="2"/>`;
+    const d = p.d;
+    const txt = d ? `${sky(d.code).icon} ${p.place} ${d.tmax == null ? '-' : Math.round(d.tmax)}°/${d.tmin == null ? '-' : Math.round(d.tmin)}°${d.pop != null && d.pop >= 40 ? ` ☂${d.pop}%` : ''}` : p.place;
+    m += `<text x="${x + dx}" y="${y + dy}" text-anchor="${anchor}" class="mp${p.kind ? ' warn' : ''}">${esc(txt)}</text>`;
+  }
+  m += '</svg>';
+  box.innerHTML = m;
 }

@@ -1,13 +1,24 @@
 // 날씨 계산(순수 함수). 원자료: Open-Meteo daily (weather_code·기온·강수·눈).
+// 우리 사업장 위치(대략 좌표, 날씨 격자 기준이라 몇 km 차이는 영향 없음). 이름은 지명으로만 적는다
 export const POINTS = [
-  { region: '서울', place: '고양', lat: 37.6584, lon: 126.832 },
-  { region: '부산', place: '해운대', lat: 35.1631, lon: 129.1635 },
-  { region: '강원서부', place: '홍천', lat: 37.6513, lon: 127.6855 },
-  { region: '강원동부', place: '양양', lat: 38.0754, lon: 128.619 },
+  { region: '서울', place: '고양', lat: 37.6585, lon: 126.7717 },
+  { region: '부산', place: '해운대', lat: 35.1587, lon: 129.1604 },
+  { region: '강원서부', place: '비발디', lat: 37.6513, lon: 127.6855 },
+  { region: '강원서부', place: '양평', lat: 37.4590, lon: 127.5530 },
+  { region: '강원동부', place: '델피노', lat: 38.2122, lon: 128.4966 },
+  { region: '강원동부', place: '양양', lat: 38.0754, lon: 128.6190 },
+  { region: '강원동부', place: '삼척', lat: 37.4418, lon: 129.1723 },
   { region: '충청도', place: '단양', lat: 36.9846, lon: 128.3655 },
-  { region: '경상도', place: '경주', lat: 35.8562, lon: 129.2247 },
-  { region: '전라도', place: '여수', lat: 34.7604, lon: 127.6622 },
-  { region: '제주도', place: '제주', lat: 33.4996, lon: 126.5312 },
+  { region: '충청도', place: '천안', lat: 36.7578, lon: 127.2408 },
+  { region: '경상도', place: '청송', lat: 36.3925, lon: 129.1508 },
+  { region: '경상도', place: '경주', lat: 35.8437, lon: 129.2853 },
+  { region: '경상도', place: '거제', lat: 34.8165, lon: 128.6890 },
+  { region: '경상도', place: '남해', lat: 34.7360, lon: 127.8900 },
+  { region: '전라도', place: '여수', lat: 34.7470, lon: 127.7480 },
+  { region: '전라도', place: '진도', lat: 34.3940, lon: 126.3340 },
+  { region: '전라도', place: '변산', lat: 35.6770, lon: 126.5270 },
+  { region: '제주도', place: '제주 함덕', lat: 33.5423, lon: 126.6690 },
+  { region: '제주도', place: '서귀포 표선', lat: 33.3271, lon: 126.8432 },
 ];
 
 // WMO 날씨 코드 → 그림·말
