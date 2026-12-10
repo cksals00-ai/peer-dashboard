@@ -7,25 +7,37 @@ import { renderLogin, renderSetup, renderChangePassword, loginShell } from './vi
 import { renderCompany } from './views/company.js';
 import { renderUpload } from './views/upload.js';
 import { renderUsers, ROLE_LABEL } from './views/users.js';
+import { renderRates } from './views/rates.js';
+import { renderNews } from './views/news.js';
+import { renderNewsConfig } from './views/news-config.js';
+import { renderWeather } from './views/weather.js';
 
 const app = document.getElementById('app');
-const state = { user: null, data: null, settings: {}, periods: [], meta: null };
+const state = { user: null, data: null, settings: {}, periods: [], meta: null, rates: null, ratesMeta: null };
 
 // 맨 위 네비게이터 화면 목록(준비 중인 화면은 흐리게 — GS와 같은 방식)
 const SCREENS = [
   { key: 'company', label: '회사별 실적' },
   { key: 'region', label: '지역 경쟁 지수', soon: true },
-  { key: 'rates', label: '요금 비교', soon: true },
-  { key: 'news', label: '경쟁사 뉴스', soon: true },
-  { key: 'weather', label: '날씨', soon: true },
+  { key: 'rates', label: '회원가 분석' },
+  { key: 'news', label: '경쟁사 뉴스' },
+  { key: 'weather', label: '날씨' },
 ];
-const PAGE_TITLE = { company: '회사별 실적', upload: '엑셀 올리기', users: '계정', password: '비밀번호' };
+const PAGE_TITLE = { company: '회사별 실적', rates: '회원가 분석', news: '경쟁사 뉴스', 'news-config': '뉴스 키워드', weather: '날씨', upload: '엑셀 올리기', users: '계정', password: '비밀번호' };
+const VIEW_PAGES = ['company', 'rates', 'news', 'weather'];
 
 const ctx = {
   state,
   slots: { filters: null, mobileFilters: null, subnav: null },
   get canUpload() { return !!state.user && ['admin', 'uploader'].includes(state.user.role); },
   get isAdmin() { return !!state.user && state.user.role === 'admin'; },
+  // 우리 회사 짧은 이름(회원가·뉴스에서 쓰는 이름): 실적 자료의 회사 목록에서 찾는다
+  get ownShort() {
+    const own = state.settings.ownCompany;
+    if (!own) return null;
+    const e = state.data && state.data.entities.find((x) => x.name === own);
+    return e ? e.short : own.replace(/(호텔앤리조트|호텔&리조트|리조트)$/, '');
+  },
   async reload(to) {
     await loadData();
     if (to && location.hash !== `#${to}`) location.hash = `#${to}`;
@@ -51,11 +63,13 @@ function logout() {
 }
 
 async function loadData() {
-  const r = await call('get_data', { kind: 'collected' });
+  const [r, rr] = await Promise.all([call('get_data', { kind: 'collected' }), call('get_data', { kind: 'rates' })]);
   if (!r.ok) {
     if (r.error === 'unauthorized') clearSession();
     throw new Error(errorText(r));
   }
+  state.rates = rr && rr.ok ? rr.data || null : null;
+  state.ratesMeta = rr && rr.ok ? rr.meta || null : null;
   state.data = r.data || null;
   state.settings = r.settings || {};
   state.periods = r.periods || [];
@@ -94,7 +108,7 @@ function adminLinks(page, cls) {
 function route() {
   if (!state.user) return;
   const want = location.hash.replace('#', '') || 'company';
-  const page = (want === 'upload' && ctx.canUpload) || (want === 'users' && ctx.isAdmin) || want === 'password' ? want : 'company';
+  const page = (want === 'upload' && ctx.canUpload) || ((want === 'users' || want === 'news-config') && ctx.isAdmin) || want === 'password' || VIEW_PAGES.includes(want) ? want : 'company';
   clear(app);
   const d = state.data;
   const m = state.meta;
@@ -128,9 +142,9 @@ function route() {
   const subnav = el('nav', { class: 'side-nav', id: 'side-subnav' });
   const filters = el('div', { id: 'side-filters', style: 'display:grid;gap:16px' });
   ctx.slots = { filters, mobileFilters: mobileBar, subnav };
-  if (page !== 'company') subnav.append(adminLinks(page, ''));
+  if (!VIEW_PAGES.includes(page)) subnav.append(adminLinks(page, ''));
   const sidebar = el('aside', { class: 'sidebar', id: 'sidebar', 'aria-label': '메뉴' },
-    el('div', {}, el('div', { class: 'side-label' }, page === 'company' ? PAGE_TITLE.company : '관리'), subnav),
+    el('div', {}, el('div', { class: 'side-label' }, VIEW_PAGES.includes(page) ? PAGE_TITLE[page] : '관리'), subnav),
     el('div', { class: 'side-divider' }),
     filters,
     el('div', { class: 'refresh-info' },
@@ -145,7 +159,11 @@ function route() {
 
   app.append(gsn, masthead, mobileBar, el('div', { class: 'app-shell' }, sidebar, main), footer);
 
-  if (page === 'upload') renderUpload(main, ctx);
+  if (page === 'rates') renderRates(main, ctx);
+  else if (page === 'news') renderNews(main, ctx);
+  else if (page === 'news-config') renderNewsConfig(main, ctx);
+  else if (page === 'weather') renderWeather(main, ctx);
+  else if (page === 'upload') renderUpload(main, ctx);
   else if (page === 'users') renderUsers(main, ctx);
   else if (page === 'password') {
     const box = el('div');
