@@ -11,7 +11,7 @@ const signed = (buf) => Array.from(buf, (b) => (b > 127 ? b - 256 : b));
 const bytes = (v) => (typeof v === 'string' ? Buffer.from(v, 'utf8') : Buffer.from(v.map((b) => (b + 256) % 256)));
 
 function makeEnv() {
-  const env = { failWrites: false, offset: 0, props: new Map(), cache: new Map(), sheets: new Map(), logs: [] };
+  const env = { failWrites: false, offset: 0, props: new Map(), cache: new Map(), sheets: new Map(), logs: [], fetched: [], rss: () => null };
   const guard = () => { if (env.failWrites) throw new Error('드라이브 용량 초과(시험)'); };
   function makeSheet() {
     const rows = [];
@@ -35,6 +35,12 @@ function makeEnv() {
             }
           },
           getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => ((rows[r - 1 + i] || [])[c - 1 + j] ?? ''))),
+          clearContent() {
+            guard();
+            for (let i = 0; i < nr; i++) if (rows[r - 1 + i]) for (let j = 0; j < nc; j++) rows[r - 1 + i][c - 1 + j] = '';
+            while (rows.length && rows[rows.length - 1].every((v) => v === '' || v == null)) rows.pop();
+            return range;
+          },
         };
         return range;
       },
@@ -79,6 +85,13 @@ function makeEnv() {
       }),
     },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
+    UrlFetchApp: {
+      fetchAll: (reqs) => reqs.map((q) => {
+        env.fetched.push(q.url);
+        const body = env.rss(q.url);
+        return { getResponseCode: () => (body == null ? 500 : 200), getContentText: () => body || '' };
+      }),
+    },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ s, setMimeType() { return this; } }) },
   };
   vm.createContext(ctx);
@@ -227,4 +240,69 @@ test('이름의 수식 글자 제거, 모르는 동작, 비밀값이 응답에 �
   const secret = env.props.get('AUTH_SECRET');
   assert.ok(secret && secret.length > 30);
   assert.ok(env.responses.every((r) => !r.includes(secret) && !r.includes('one-time-code-xyz')));
+});
+
+test('회원가 자료(rates): 기간은 연도, 저장·불러오기', () => {
+  const env = ready();
+  const rates = { kind: 'rates', schema: 1, period: '2026', rows: [[0, 0, 0, 0, 2, 0, 150000]], warnings: [] };
+  assert.equal(env.post({ action: 'save_data', token: env.admin, kind: 'rates', period: '2026-11', data: { ...rates, period: '2026-11' } }).error, 'bad_request');
+  assert.equal(env.post({ action: 'save_data', token: env.admin, kind: 'rates', period: '2026', data: rates }).ok, true);
+  const g = env.post({ action: 'get_data', token: env.admin, kind: 'rates' });
+  assert.deepEqual(g.data, rates);
+  assert.deepEqual(g.periods, ['2026']);
+  assert.equal(env.post({ action: 'get_data', token: env.admin, kind: 'collected' }).data, null);
+  assert.equal(env.post({ action: 'save_data', token: env.admin, kind: 'other', period: '2026', data: { kind: 'other', period: '2026' } }).error, 'bad_request');
+});
+
+function rssXml(items) {
+  return `<?xml version="1.0"?><rss><channel>${items.map((it) => `<item><title>${it.title}</title><link>${it.link}</link><pubDate>${it.date}</pubDate><description>${it.desc || ''}</description><source url="https://x">${it.source}</source></item>`).join('')}</channel></rss>`;
+}
+
+test('뉴스: 키워드 저장(관리자) → 수집(걸러내기·중복·주제) → 보기', () => {
+  const env = ready();
+  env.post({ action: 'users_upsert', token: env.admin, user: { email: VIEWER.email, name: VIEWER.name, role: 'viewer', status: 'active' }, tempPassword: VIEWER.temp });
+  const v = env.post({ action: 'login', email: VIEWER.email, password: VIEWER.temp }).token;
+  const cfg = { companies: [{ name: '가사', queries: ['가리조트', '가호텔'], exclude: ['가건설'] }, { name: '나사', queries: ['나리조트'] }], exclude: ['주가'] };
+  assert.equal(env.post({ action: 'news_config_save', token: v, config: cfg }).error, 'forbidden');
+  assert.equal(env.post({ action: 'news_config_save', token: env.admin, config: { companies: 'x' } }).error, 'bad_request');
+  assert.deepEqual(env.post({ action: 'news_config_save', token: env.admin, config: cfg }).config.companies.map((c) => c.name), ['가사', '나사']);
+  const now = Date.now();
+  const d = (h) => new Date(now - h * 3600 * 1000).toUTCString();
+  env.rss = (url) => {
+    const q = decodeURIComponent(url.split('q=')[1].split('&')[0]);
+    if (q.includes('가리조트')) return rssXml([
+      { title: '가리조트, 겨울 패키지 출시 - 한국일보', link: 'https://news.example/1', date: d(2), source: '한국일보' },
+      { title: '가리조트, 겨울 패키지 출시 - 다른신문', link: 'https://news.example/2', date: d(3), source: '다른신문' },
+      { title: '가리조트 모회사 주가 급등 - 경제지', link: 'https://news.example/3', date: d(4), source: '경제지' },
+      { title: '가리조트 오래된 기사 - 옛신문', link: 'https://news.example/4', date: d(24 * 20), source: '옛신문' },
+      { title: '전혀 다른 회사 이야기 - 신문', link: 'https://news.example/5', date: d(5), source: '신문' },
+      { title: '가리조트 이벤트 <b>소식</b> - 신문', link: 'javascript:alert(1)', date: d(6), source: '신문' },
+      { title: '가건설 가리조트 공사 - 신문', link: 'https://news.example/6', date: d(7), source: '신문' },
+    ]);
+    if (q.includes('가호텔')) return null; // 실패 응답
+    if (q.includes('나리조트')) return rssXml([{ title: '나리조트 &amp; 스파 리뉴얼 오픈 - 지역신문', link: 'https://news.example/7', date: d(1), source: '지역신문' }]);
+    return rssXml([]);
+  };
+  assert.equal(env.post({ action: 'news_run', token: v }).error, 'forbidden');
+  const run = env.post({ action: 'news_run', token: env.admin });
+  assert.equal(run.ok, true);
+  assert.equal(run.added, 2);
+  assert.equal(run.failed, 1);
+  assert.ok(env.fetched.every((u) => u.startsWith('https://news.google.com/rss/search?q=') && u.includes('when%3A7d')));
+  const g = env.post({ action: 'get_news', token: v });
+  assert.equal(g.ok, true);
+  assert.deepEqual(g.items.map((x) => [x.company, x.topic, x.title, x.source]), [
+    ['나사', '개관·리뉴얼', '나리조트 & 스파 리뉴얼 오픈', '지역신문'],
+    ['가사', '상품·프로모션', '가리조트, 겨울 패키지 출시', '한국일보'],
+  ]);
+  assert.deepEqual(g.companies, ['가사', '나사']);
+  assert.equal(g.queryCount, 3);
+  assert.ok(g.lastRun);
+  // 다시 돌려도 같은 기사는 늘지 않음, 30일 지난 기사는 지워짐
+  assert.equal(env.post({ action: 'news_run', token: env.admin }).added, 0);
+  env.offset = 31 * 86400000;
+  env.rss = () => rssXml([]);
+  const admin2 = env.post({ action: 'login', email: ADMIN.email, password: ADMIN.password }).token; // 12시간 지나 토큰 새로 받기
+  assert.equal(env.post({ action: 'news_run', token: admin2 }).total, 0);
+  assert.equal(env.post({ action: 'get_news', token: admin2 }).items.length, 0);
 });

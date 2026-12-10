@@ -17,12 +17,30 @@ var HASH_ROUNDS = 1000;
 var CHUNK = 40000;
 var MAX_JSON = 2000000;
 var ROLES = ['admin', 'uploader', 'viewer'];
-var SHEET = { users: 'USERS', data: 'DATA', uploads: 'UPLOADS', access: 'ACCESS' };
+var SHEET = { users: 'USERS', data: 'DATA', uploads: 'UPLOADS', access: 'ACCESS', news: 'NEWS' };
 var HEADERS = {
   USERS: ['email', 'name', 'role', 'status', 'salt', 'hash', 'must_change', 'created_at', 'last_login'],
   DATA: ['kind', 'period', 'part', 'chunk', 'uploaded_at', 'uploaded_by', 'file_name'],
   UPLOADS: ['at', 'email', 'kind', 'period', 'file_name', 'warnings', 'bytes'],
   ACCESS: ['at', 'email', 'action'],
+  NEWS: ['id', 'published', 'company', 'topic', 'title', 'link', 'source', 'query', 'fetched_at'],
+};
+// 자료 종류와 기간 형식: 실적 취합 = YYYY-MM, 회원가 표준 양식 = YYYY
+var KINDS = { collected: /^\d{4}-\d{2}$/, rates: /^\d{4}$/ };
+// 뉴스 기본값(회사·검색어는 비워 두고 관리자 화면에서 넣는다 — 공개 코드에 회사 이름을 두지 않기 위해)
+var NEWS_DEFAULT = {
+  exclude: ['주가', '특징주', '목표주가', '증권', '상한가', '하한가', '시총', '채용', '부고', '봉사', '기부', '김장', '연탄', '장학금'],
+  topics: [
+    { name: '상품·프로모션', words: ['할인', '특가', '패키지', '프로모션', '이벤트', '쿠폰', '얼리버드', '혜택', '반값', '기획전', '출시', '선봬', '선보', '신상품', '프로그램', '공략'] },
+    { name: '개관·리뉴얼', words: ['오픈', '개관', '개장', '리뉴얼', '새단장', '신축', '증축', '착공', '준공'] },
+    { name: '투자·매각', words: ['인수', '매각', '투자', '지분', 'M&A', '매물', '펀드', '상장'] },
+    { name: '실적', words: ['실적', '매출', '영업이익', '흑자', '적자', '투숙률', '점유율'] },
+    { name: '회원권', words: ['회원권', '분양', '회원제'] },
+    { name: '사고·이슈', words: ['화재', '사고', '논란', '소송', '과징금', '제재', '식중독', '고발'] },
+  ],
+  days: 7,
+  keep: 30,
+  companies: [],
 };
 var EMAIL_RE = /^[A-Za-z0-9][^@\s]*@[^@\s]+\.[^@\s]+$/;
 var CHUNK_MARK = 'J'; // 데이터 조각 앞에 붙여 시트가 수식·숫자로 읽지 않게 한다(읽을 때 뗌)
@@ -39,6 +57,10 @@ var ACTIONS = {
   users_list: usersList_,
   users_upsert: usersUpsert_,
   users_reset: usersReset_,
+  get_news: getNews_,
+  news_config_get: newsConfigGet_,
+  news_config_save: newsConfigSave_,
+  news_run: newsRun_,
 };
 
 function doGet() {
@@ -379,7 +401,7 @@ function saveData_(req) {
   var kind = String(req.kind || '');
   var period = String(req.period || '');
   var data = req.data;
-  if (kind !== 'collected' || !/^\d{4}-\d{2}$/.test(period) || !data || typeof data !== 'object' || data.kind !== kind || data.period !== period) {
+  if (!Object.prototype.hasOwnProperty.call(KINDS, kind) || !KINDS[kind].test(period) || !data || typeof data !== 'object' || data.kind !== kind || data.period !== period) {
     return { ok: false, error: 'bad_request' };
   }
   var json = JSON.stringify(data);
@@ -471,4 +493,183 @@ function usersReset_(req) {
     clearFail_('login:' + email);
     return { ok: true };
   });
+}
+
+// ---------- 경쟁사 뉴스 ----------
+// 매일 트리거(newsDaily) → 구글 뉴스 RSS(키워드별) → 걸러내기·주제 분류·중복 제거 → NEWS 탭(최근 keep일만 유지)
+function newsConfig_() {
+  var cfg = {};
+  try { cfg = JSON.parse(PropertiesService.getScriptProperties().getProperty('NEWS_CONFIG') || '{}') || {}; } catch (err) { cfg = {}; }
+  return {
+    companies: Array.isArray(cfg.companies) ? cfg.companies : [],
+    exclude: Array.isArray(cfg.exclude) ? cfg.exclude : NEWS_DEFAULT.exclude,
+    topics: NEWS_DEFAULT.topics,
+    days: NEWS_DEFAULT.days,
+    keep: NEWS_DEFAULT.keep,
+  };
+}
+
+function squash_(s) {
+  return String(s == null ? '' : s).replace(/\s+/g, '').toLowerCase();
+}
+
+function xmlText_(s) {
+  s = String(s == null ? '' : s).replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, '$1');
+  return s.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|nbsp);/g, function (m, g) {
+    if (g.charAt(0) === '#') return String.fromCharCode(g.charAt(1) === 'x' || g.charAt(1) === 'X' ? parseInt(g.slice(2), 16) : parseInt(g.slice(1), 10));
+    return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }[g];
+  }).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function parseRss_(xml) {
+  var items = [];
+  var re = /<item\b[^>]*>([\s\S]*?)<\/item>/g;
+  var m;
+  var tag = function (body, name) {
+    var x = new RegExp('<' + name + '\\b[^>]*>([\\s\\S]*?)<\\/' + name + '>').exec(body);
+    return x ? xmlText_(x[1]) : '';
+  };
+  while ((m = re.exec(String(xml))) !== null) {
+    var body = m[1];
+    items.push({ title: tag(body, 'title'), link: tag(body, 'link'), pubDate: tag(body, 'pubDate'), source: tag(body, 'source'), description: tag(body, 'description') });
+  }
+  return items;
+}
+
+function stripSource_(title, source) {
+  var t = String(title);
+  if (source && t.slice(-(source.length + 3)) === ' - ' + source) t = t.slice(0, -(source.length + 3));
+  return t.trim();
+}
+
+function topicOf_(title, topics) {
+  for (var i = 0; i < topics.length; i++) {
+    for (var j = 0; j < topics[i].words.length; j++) if (title.indexOf(topics[i].words[j]) >= 0) return topics[i].name;
+  }
+  return '기타';
+}
+
+function newsKey_(title) {
+  return String(title).replace(/[\s\-–—·,.'"“”‘’!?()[\]{}<>…:;/|]+/g, '').slice(0, 30);
+}
+
+function newsId_(link) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(link))).slice(0, 16);
+}
+
+// 트리거가 부르는 함수(이름 끝에 _ 를 붙이지 않음)
+function newsDaily() {
+  var cfg = newsConfig_();
+  var reqs = [];
+  var meta = [];
+  cfg.companies.forEach(function (co) {
+    (co.queries || []).forEach(function (q) {
+      reqs.push({ url: 'https://news.google.com/rss/search?q=' + encodeURIComponent('"' + q + '" when:' + cfg.days + 'd') + '&hl=ko&gl=KR&ceid=KR:ko', muteHttpExceptions: true });
+      meta.push({ company: co.name, query: q, queries: co.queries || [], exclude: co.exclude || [] });
+    });
+  });
+  if (!reqs.length) return { ok: true, added: 0, total: 0, failed: 0 };
+  var responses = UrlFetchApp.fetchAll(reqs);
+  var nowMs = Date.now();
+  var cutoff = nowMs - cfg.days * 86400000;
+  var keepCut = nowMs - cfg.keep * 86400000;
+  var kept = readSheet_(SHEET.news).filter(function (r) { return r[0] && Date.parse(String(r[1])) >= keepCut; });
+  var seenIds = {};
+  var seenKeys = {};
+  kept.forEach(function (r) { seenIds[String(r[0])] = true; seenKeys[String(r[2]) + '|' + newsKey_(r[4])] = true; });
+  var fresh = [];
+  var failed = 0;
+  var fetchedAt = now_();
+  responses.forEach(function (res, i) {
+    if (res.getResponseCode() !== 200) { failed++; return; }
+    var mt = meta[i];
+    parseRss_(res.getContentText()).forEach(function (it) {
+      var t = Date.parse(it.pubDate);
+      if (!t || t < cutoff || !/^https?:\/\//.test(it.link)) return;
+      var title = stripSource_(it.title, it.source);
+      var hay = squash_(title + ' ' + it.description);
+      var hit = mt.queries.some(function (q) { return hay.indexOf(squash_(q)) >= 0; });
+      if (!hit) return;
+      var ex = cfg.exclude.concat(mt.exclude);
+      if (ex.some(function (w) { return w && title.indexOf(w) >= 0; })) return;
+      var id = newsId_(it.link);
+      var key = mt.company + '|' + newsKey_(title);
+      if (seenIds[id] || seenKeys[key]) return;
+      seenIds[id] = true;
+      seenKeys[key] = true;
+      fresh.push([id, new Date(t).toISOString(), mt.company, topicOf_(title, cfg.topics), clean_(title, 300), it.link, clean_(it.source, 60), mt.query, fetchedAt]);
+    });
+  });
+  var all = kept.map(function (r) { return r.map(function (v) { return String(v == null ? '' : v); }); }).concat(fresh);
+  withLock_(function () {
+    var sh = writeSheet_(SHEET.news);
+    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.NEWS.length).clearContent();
+    if (all.length) {
+      ensureRows_(sh, all.length + 1);
+      var range = sh.getRange(2, 1, all.length, HEADERS.NEWS.length);
+      range.setNumberFormat('@');
+      range.setValues(all.map(function (r) { return r.map(function (v) { return String(v == null ? '' : v); }); }));
+    }
+  });
+  PropertiesService.getScriptProperties().setProperty('NEWS_LAST_RUN', fetchedAt);
+  return { ok: true, added: fresh.length, total: all.length, failed: failed };
+}
+
+// 한 번만: 편집기에서 실행하면 매일 07시(스크립트 시간대) 수집 트리거를 만든다
+function installNewsTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'newsDaily') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('newsDaily').timeBased().everyDays(1).atHour(7).create();
+}
+
+function getNews_(req) {
+  var a = auth_(req);
+  if (a.err) return a.err;
+  var cfg = newsConfig_();
+  var items = readSheet_(SHEET.news).filter(function (r) { return r[0]; }).map(function (r) {
+    return { id: String(r[0]), published: String(r[1]), company: String(r[2]), topic: String(r[3]), title: String(r[4]), link: String(r[5]), source: String(r[6]), query: String(r[7]), fetchedAt: String(r[8]) };
+  });
+  items.sort(function (x, y) { return x.published < y.published ? 1 : x.published > y.published ? -1 : 0; });
+  return {
+    ok: true,
+    items: items,
+    companies: cfg.companies.map(function (c) { return c.name; }),
+    topics: cfg.topics.map(function (t) { return t.name; }).concat(['기타']),
+    queryCount: cfg.companies.reduce(function (n, c) { return n + (c.queries || []).length; }, 0),
+    lastRun: PropertiesService.getScriptProperties().getProperty('NEWS_LAST_RUN') || '',
+  };
+}
+
+function newsConfigGet_(req) {
+  var a = auth_(req, ['admin']);
+  if (a.err) return a.err;
+  var cfg = newsConfig_();
+  return { ok: true, config: { companies: cfg.companies, exclude: cfg.exclude } };
+}
+
+function newsConfigSave_(req) {
+  var a = auth_(req, ['admin']);
+  if (a.err) return a.err;
+  var c = req.config || {};
+  var list = function (v, maxN, maxLen) {
+    if (!Array.isArray(v)) return [];
+    return v.map(function (s) { return clean_(s, maxLen); }).filter(function (s) { return s; }).slice(0, maxN);
+  };
+  if (!Array.isArray(c.companies) || c.companies.length > 20) return { ok: false, error: 'bad_request' };
+  var companies = c.companies.map(function (co) {
+    return { name: clean_(co && co.name, 30), queries: list(co && co.queries, 20, 40), exclude: list(co && co.exclude, 30, 40) };
+  }).filter(function (co) { return co.name && co.queries.length; });
+  var cfg = { companies: companies, exclude: list(c.exclude, 50, 40) };
+  PropertiesService.getScriptProperties().setProperty('NEWS_CONFIG', JSON.stringify(cfg));
+  return { ok: true, config: cfg };
+}
+
+function newsRun_(req) {
+  var a = auth_(req, ['admin']);
+  if (a.err) return a.err;
+  try {
+    return newsDaily();
+  } catch (err) {
+    console.error(String((err && err.stack) || err));
+    return { ok: false, error: 'save_failed' };
+  }
 }

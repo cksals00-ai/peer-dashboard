@@ -89,6 +89,7 @@ def public(email, u):
 class Api:
     def __init__(self, store):
         self.s = store
+        self.news_fixture = ""
 
     def sign(self, email):
         p = b64url(json.dumps({"email": email, "exp": int(time.time() * 1000) + TOKEN_HOURS * 3600 * 1000}).encode())
@@ -216,7 +217,8 @@ class Api:
         if err:
             return err
         kind, period, data = req.get("kind"), str(req.get("period") or ""), req.get("data")
-        if kind != "collected" or not re.fullmatch(r"\d{4}-\d{2}", period) or not isinstance(data, dict):
+        kinds = {"collected": r"\d{4}-\d{2}", "rates": r"\d{4}"}
+        if kind not in kinds or not re.fullmatch(kinds[kind], period) or not isinstance(data, dict) or data.get("kind") != kind or data.get("period") != period:
             return {"ok": False, "error": "bad_request"}
         allp = self.s.load("data", {})
         allp.setdefault(kind, {})[period] = {"period": period, "data": data, "uploadedAt": now_text(),
@@ -291,9 +293,45 @@ class Api:
         self.s.fails.pop("login:" + email, None)
         return {"ok": True}
 
+    # ---- 뉴스(시험용: 서버 코드로 미리 만든 응답 파일을 돌려준다) ----
+    def get_news(self, req):
+        who, err = self.auth(req)
+        if err:
+            return err
+        return self.s.load("news", {"ok": True, "items": [], "companies": [], "topics": ["상품·프로모션", "개관·리뉴얼", "투자·매각", "실적", "회원권", "사고·이슈", "기타"], "queryCount": 0, "lastRun": ""})
+
+    def news_config_get(self, req):
+        who, err = self.auth(req, roles=("admin",))
+        if err:
+            return err
+        return {"ok": True, "config": self.s.load("news_config", {"companies": [], "exclude": []})}
+
+    def news_config_save(self, req):
+        who, err = self.auth(req, roles=("admin",))
+        if err:
+            return err
+        c = req.get("config") or {}
+        if not isinstance(c.get("companies"), list) or len(c["companies"]) > 20:
+            return {"ok": False, "error": "bad_request"}
+        lst = lambda v, n, m: [clean(x, m) for x in (v or []) if clean(x, m)][:n]
+        cos = [{"name": clean(x.get("name"), 30), "queries": lst(x.get("queries"), 20, 40), "exclude": lst(x.get("exclude"), 30, 40)} for x in c["companies"]]
+        cfg = {"companies": [x for x in cos if x["name"] and x["queries"]], "exclude": lst(c.get("exclude"), 50, 40)}
+        self.s.save("news_config", cfg)
+        return {"ok": True, "config": cfg}
+
+    def news_run(self, req):
+        who, err = self.auth(req, roles=("admin",))
+        if err:
+            return err
+        if not self.news_fixture:
+            return {"ok": True, "added": 0, "total": 0, "failed": 0}
+        data = json.load(open(self.news_fixture, encoding="utf-8"))
+        self.s.save("news", data)
+        return {"ok": True, "added": len(data.get("items", [])), "total": len(data.get("items", [])), "failed": 0}
+
     def handle(self, req):
         fn = getattr(self, str(req.get("action") or ""), None)
-        if not fn or str(req.get("action")).startswith("_") or req.get("action") in ("sign", "auth", "locked", "fail", "handle"):
+        if not fn or str(req.get("action")).startswith("_") or req.get("action") in ("sign", "auth", "locked", "fail", "handle", "news_fixture"):
             return {"ok": False, "error": "bad_request", "message": "unknown action"}
         return fn(req)
 
@@ -348,8 +386,10 @@ def main():
     ap.add_argument("--state", required=True)
     ap.add_argument("--port", type=int, default=8770)
     ap.add_argument("--data", action="append", default=[])
+    ap.add_argument("--news", default="")
     a = ap.parse_args()
     Handler.api = Api(Store(a.state))
+    Handler.api.news_fixture = a.news
     Handler.test_data = dict(x.split("=", 1) for x in a.data)
     ThreadingHTTPServer.request_queue_size = 128  # 기본 5개면 모듈 여러 개를 한꺼번에 받을 때 연결이 끊긴다
     ThreadingHTTPServer.daemon_threads = True
