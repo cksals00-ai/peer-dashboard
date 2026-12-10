@@ -82,12 +82,13 @@ export async function renderNews(main, ctx, { refresh = false } = {}) {
       el('h2', { class: 'news-title' }, '오늘의 ', el('em', {}, '경쟁사 뉴스'))),
     el('div', { class: 'news-meta' },
       el('div', {}, `구글 뉴스 · 검색어 ${news.queryCount}개 · ${news.companies.length}개 회사`),
-      el('div', {}, news.lastRun ? `${news.lastRun} 업데이트` : '아직 수집 전'),
+      // 수집 트리거는 atHour(7): 구글이 07~08시 사이 한 번 실행
+      el('div', {}, `매일 오전 7~8시 자동 수집 · ${news.lastRun ? `${news.lastRun} 업데이트` : '아직 수집 전'}`),
       adminTools));
 
   if (!news.companies.length || !news.items.length) {
     main.append(head, el('div', { class: 'card' }, el('p', {}, news.companies.length
-      ? '아직 수집된 기사가 없습니다. 매일 07시에 자동으로 모읍니다.'
+      ? '아직 수집된 기사가 없습니다. 매일 오전 7~8시에 자동으로 모읍니다.'
       : '뉴스 키워드가 아직 없습니다. 관리자가 「키워드 설정」에서 회사별 검색어를 넣어 주세요.')));
     return;
   }
