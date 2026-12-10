@@ -3,6 +3,8 @@ import { el, clear, msg, card, pageHeader } from '../dom.js';
 import { call, errorText } from '../api.js';
 import { readWorkbook } from '../xlsx-read.js';
 import { parseCollected } from '../parse-collected.js';
+import { isRatesWorkbook, parseRates } from '../parse-rates.js';
+import { expandRates, monthsOf } from '../rates-model.js';
 import { fmtPct, fmtInt, fmtMillionFromThousand, fmtThousandFromWon } from '../format.js';
 
 export function renderUpload(main, ctx) {
@@ -11,7 +13,7 @@ export function renderUpload(main, ctx) {
   const fileInput = el('input', { type: 'file', accept: '.xlsx', id: 'file-input' });
   main.append(pageHeader('엑셀 올리기', 'UPLOAD'),
     card('파일 고르기',
-      el('p', { class: 'note', style: 'margin:0 0 10px' }, '실적 취합 파일(1월~12월·누계 시트)을 고르세요. 파일은 이 브라우저에서 읽고, 숫자만 서버에 저장합니다. 사업장 현황 파일은 2단계에서 올릴 수 있습니다.'),
+      el('p', { class: 'note', style: 'margin:0 0 10px' }, '실적 취합 파일(1월~12월·누계 시트) 또는 회원가 표준 양식(요금표준 시트)을 고르세요. 파일은 이 브라우저에서 읽고, 숫자만 서버에 저장합니다. 사업장 현황 파일은 2단계에서 올릴 수 있습니다.'),
       fileInput),
     out);
 
@@ -23,12 +25,61 @@ export function renderUpload(main, ctx) {
     out.append(el('p', { class: 'note' }, '읽는 중…'));
     try {
       current = { file: f, wb: await readWorkbook(await f.arrayBuffer()) };
-      showPreview();
+      if (isRatesWorkbook(current.wb)) showRates();
+      else showPreview();
     } catch (e) {
       clear(out);
       out.append(msg('err', e.message || String(e)));
     }
   });
+
+  function showRates(year) {
+    const y = year || new Date().getFullYear();
+    const res = parseRates(current.wb, current.file.name, { year: y });
+    clear(out);
+    if (!res.ok) {
+      out.append(msg('err', '올릴 수 없습니다. 아래를 고쳐 주세요.', el('ul', {}, res.errors.slice(0, 20).map((e) => el('li', {}, e)))));
+      return;
+    }
+    const d = res.data;
+    const rows = expandRates(d);
+    const months = monthsOf(rows);
+    const byCo = {};
+    for (const r of rows) byCo[r.company] = (byCo[r.company] || 0) + 1;
+    const yearSel = el('select', { id: 'rates-year' }, [y - 1, y, y + 1].map((v) => el('option', { value: String(v), selected: v === y }, `${v}년`)));
+    yearSel.addEventListener('change', () => showRates(Number(yearSel.value)));
+    const status = el('div', { id: 'save-status' });
+    const saveBtn = el('button', { type: 'button', class: 'primary', id: 'save-btn' }, '반영');
+    saveBtn.addEventListener('click', async () => {
+      clear(status);
+      saveBtn.disabled = true;
+      status.append(el('p', { class: 'note' }, '저장하는 중…'));
+      try {
+        const r = await call('save_data', { kind: 'rates', period: d.period, data: d, fileName: current.file.name });
+        clear(status);
+        if (!r.ok) { status.append(msg('err', errorText(r))); saveBtn.disabled = false; return; }
+        status.append(msg('ok', `회원가 ${d.period}년 자료를 반영했습니다.`));
+        await ctx.reload('rates');
+      } catch (e) {
+        clear(status);
+        status.append(msg('err', e.message || String(e)));
+        saveBtn.disabled = false;
+      }
+    });
+    out.append(card('미리보기 · 회원가 표준 양식',
+      el('div', { class: 'grid2' },
+        el('dl', { class: 'kv' },
+          el('dt', {}, '파일'), el('dd', {}, current.file.name),
+          el('dt', {}, '요금 연도'), el('dd', {}, yearSel),
+          el('dt', {}, '행'), el('dd', {}, `${fmtInt(rows.length)}행`),
+          el('dt', {}, '월별 요금'), el('dd', {}, months.length ? `${months[0]} ~ ${months[months.length - 1]}` : '없음'),
+          el('dt', {}, '지역'), el('dd', {}, [...new Set(rows.map((r) => r.region))].join(' · '))),
+        el('dl', { class: 'kv', id: 'rates-companies' }, Object.entries(byCo).flatMap(([c, n]) => [el('dt', {}, c), el('dd', {}, `${fmtInt(n)}행`)]))),
+      (d.warnings || []).length ? msg('warn', `확인할 점 ${d.warnings.length}건`, el('ul', {}, d.warnings.slice(0, 10).map((w) => el('li', {}, w.text)))) : msg('ok', '형식 점검: 이상 없음'),
+      ctx.state.rates ? msg('warn', '이미 올린 회원가 자료가 있습니다. 같은 연도면 이 파일로 바뀝니다.') : null,
+      el('div', { class: 'row' }, saveBtn),
+      status));
+  }
 
   function showPreview(baseMonth) {
     const res = parseCollected(current.wb, current.file.name, baseMonth ? { baseMonth } : {});
