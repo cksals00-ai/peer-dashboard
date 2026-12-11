@@ -322,7 +322,21 @@ table.data td .d .prev { color: var(--ink-muted); }
 .summary.insight { background: var(--bg-card); border: 1px solid var(--rule); border-left: 4px solid var(--gold); border-radius: 0 6px 6px 0; padding: 12px 16px 12px 30px; }
 .summary.insight li { font-size: 14px; color: var(--ink); line-height: 1.6; }
 .grid2.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.chart-svg svg { display: block; max-width: 100%; height: auto; }
+/* 그림(SVG)은 설계 크기까지만 — 넓은 화면에서 늘어나 글자가 커지지 않게, 좁으면 줄어듦 */
+.chart-svg svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+/* 가격대 위치(화면 요소로 그림, 글자 크기 고정) */
+.pband { display: grid; gap: 2px; max-width: 1000px; padding: 4px 0; }
+.pband-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 64px; align-items: center; gap: 12px; height: 30px; }
+.pb-reg { font-size: 13px; font-weight: 700; color: var(--ink); text-align: right; }
+.pb-track { position: relative; height: 22px; }
+.pb-range { position: absolute; top: 5px; height: 12px; min-width: 2px; border-radius: 6px; background: rgba(95, 111, 134, 0.22); }
+.pb-med { position: absolute; top: 1px; width: 3px; height: 20px; margin-left: -1.5px; border-radius: 1px; background: #5f6f86; }
+.pb-own { position: absolute; top: 4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #1f5fae; box-shadow: 0 0 0 2px #fff; }
+.pb-gap { font-size: 13px; font-weight: 800; font-family: var(--mono); }
+.pb-gap.up { color: #b85c00; }
+.pb-gap.down { color: #0b4f9c; }
+.pband-axis { height: 20px; }
+.pb-tick { position: absolute; top: 2px; transform: translateX(-50%); font-size: 11px; color: var(--ink-muted); white-space: nowrap; }
 .chart-svg .lb { font-size: 13px; font-weight: 700; fill: var(--ink); }
 .chart-svg .vl { font-size: 13px; font-weight: 800; font-family: var(--mono); }
 .chart-svg .sm { font-size: 11px; fill: var(--ink-muted); font-family: var(--mono); }
@@ -351,9 +365,9 @@ table.data tr.avg td { background: var(--bg-soft); font-weight: 700; color: var(
 .ota-heat td.avg-cell { font-weight: 900; background: var(--bg-soft); }
 
 /* 날씨 지도 */
-.wx-map-wrap { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 16px; align-items: start; margin-top: 12px; }
+.wx-map-wrap { display: grid; grid-template-columns: minmax(0, 582px) minmax(260px, 1fr); gap: 16px; align-items: start; margin-top: 12px; }
 .wx-map { background: var(--bg-card); border: 1px solid var(--rule); border-radius: 6px; padding: 10px; }
-.wx-map svg { display: block; width: 100%; height: auto; border-radius: 4px; }
+.wx-map svg { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 4px; }
 .wx-map .mp { font-size: 12px; font-weight: 700; fill: var(--ink-soft); paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
 .wx-map .mt { font-size: 16px; font-weight: 900; font-family: var(--mono); paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
 .wx-map .mt .hi { fill: #c0392b; }

@@ -155,7 +155,7 @@ async function drawMap(box, pts) {
   const LAB = { 고양: [-10, 4, 'end'], 해운대: [10, 4, 'start'], 비발디: [10, 4, 'start'], 양평: [-10, 12, 'end'], 델피노: [-10, -4, 'end'], 양양: [10, 6, 'start'],
     삼척: [10, 4, 'start'], 단양: [10, 4, 'start'], 천안: [-10, 4, 'end'], 청송: [10, 4, 'start'], 경주: [10, 6, 'start'], 거제: [10, 12, 'start'],
     남해: [6, 22, 'start'], 여수: [-10, 16, 'end'], 진도: [-10, 4, 'end'], 변산: [-10, 4, 'end'], '제주 함덕': [10, -2, 'start'], '서귀포 표선': [10, 14, 'start'] };
-  let m = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="사업장 날씨 지도">`;
+  let m = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="사업장 날씨 지도">`;
   m += `<rect x="0" y="0" width="${W}" height="${H}" fill="#eaf2fb"/>`;
   m += `<path d="${path}" fill="#ffffff" stroke="#9fb6d3" stroke-width="1.2" stroke-linejoin="round"/>`;
   for (const p of pts) {

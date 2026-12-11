@@ -305,7 +305,7 @@ function positionMap(rows, colors) {
   const X = (v) => pad + ((v - (xl - px)) / ((xh + px) - (xl - px))) * (W - 2 * pad);
   const Y = (v) => H - pad - ((v - (yl - py)) / ((yh + py) - (yl - py))) * (H - 2 * pad);
   const mx = pts.reduce((a, p) => a + p.x1, 0) / pts.length; const my = pts.reduce((a, p) => a + p.y1, 0) / pts.length;
-  let m = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="가격·점유 이동"><defs>`;
+  let m = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="가격·점유 이동"><defs>`;
   pts.forEach((p, i) => { m += `<marker id="ah${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${colors[p.r.id]}"/></marker>`; });
   m += '</defs>';
   m += `<line x1="${X(mx)}" y1="${pad - 10}" x2="${X(mx)}" y2="${H - pad}" stroke="var(--ink-muted)" stroke-dasharray="3 3"/>`;
@@ -337,7 +337,7 @@ function decompBars(rows, colors) {
   const X = (v) => left + ((v + lim) / (2 * lim)) * (W - left - right);
   // 표와 같은 규칙: 반올림한 값이 0.0이면 화살표 없음
   const pc = (v) => { const t = fmtDec(Math.abs(v) * 100, 1); return t === '0.0' ? '0.0%' : `${v > 0 ? '▲' : '▼'}${t}%`; };
-  let m = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="매출 증감 원인">`;
+  let m = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="매출 증감 원인">`;
   m += `<line x1="${X(0)}" y1="${top - 12}" x2="${X(0)}" y2="${H - 4}" stroke="var(--ink-muted)"/>`;
   m += `<text x="${X(-lim / 2)}" y="${top - 14}" text-anchor="middle" class="ax">◀ 줄어듦</text><text x="${X(lim / 2)}" y="${top - 14}" text-anchor="middle" class="ax">늘어남 ▶</text>`;
   list.forEach((x, i) => {

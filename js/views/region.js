@@ -23,7 +23,7 @@ function rgiBars(rows) {
   const lo = Math.min(40, ...list.map((r) => r.rgi - 10));
   const hi = Math.max(160, ...list.map((r) => r.rgi + 10));
   const x = (v) => left + ((v - lo) / (hi - lo)) * (W - left - right);
-  let m = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="지역별 매출 지수">`;
+  let m = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="지역별 매출 지수">`;
   m += `<line x1="${x(100)}" y1="${top - 14}" x2="${x(100)}" y2="${H - 6}" stroke="var(--ink-muted)" stroke-dasharray="3 3"/>`;
   m += `<text x="${x(100)}" y="${top - 18}" text-anchor="middle" class="ax">경쟁사 = 100</text>`;
   list.forEach((r, i) => {
@@ -48,7 +48,7 @@ function quadrantChart(rows, sel) {
   const sx = span(xs); const sy = span(ys);
   const x = (v) => pad + ((v - (100 - sx)) / (2 * sx)) * (W - 2 * pad);
   const y = (v) => H - pad - ((v - (100 - sy)) / (2 * sy)) * (H - 2 * pad);
-  let m = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="가격·점유 4분면">`;
+  let m = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="가격·점유 4분면">`;
   // 4분면 바탕(오른쪽 위 = 좋음)
   m += `<rect x="${x(100)}" y="${pad}" width="${W - pad - x(100)}" height="${y(100) - pad}" fill="rgba(31,95,174,0.07)"/>`;
   m += `<rect x="${pad}" y="${y(100)}" width="${x(100) - pad}" height="${H - pad - y(100)}" fill="rgba(217,130,43,0.08)"/>`;

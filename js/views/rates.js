@@ -35,7 +35,8 @@ function renderMember(main, ctx) {
   const months = monthsOf(rows);
   if (!view.month || (months.length && !months.includes(view.month))) view.month = defaultMonth(months);
   if (!view.season) view.season = seasonOfMonth(view.month);
-  const rerender = () => renderRates(main, ctx);
+  // 회원가 부분만 다시 그린다(바깥 틀까지 다시 그리면 머리글이 안에 계속 쌓임)
+  const rerender = () => renderMember(main, ctx);
   const opts = { own, month: view.month, season: view.season };
   const m = indexMatrix(rows, opts);
   if (!view.region || !m.regions.includes(view.region)) view.region = m.regions.find((r) => Object.values(m.cells[r]).some((c) => c.medIdx != null)) || m.regions[0];
@@ -165,33 +166,28 @@ function kcard(cls, label, value, unit, sub) {
     el('div', { class: 'kpi-sub' }, sub));
 }
 
-// 가격대 위치 그림(SVG): 경쟁 최저~최고 막대 + 경쟁 중간값 눈금 + 우리 중간값 점
+// 가격대 위치: 경쟁 최저~최고 막대 + 경쟁 중간값 눈금 + 우리 중간값 점.
+// 그림(SVG) 대신 화면 요소로 그려서 화면이 넓어도 글자 크기는 그대로다.
 function priceBand(list, own) {
-  const box = el('div', { class: 'chart-svg' });
+  const box = el('div', { class: 'pband' });
   if (!list.length) { box.append(el('p', { class: 'note' }, '비교할 지역이 없습니다.')); return box; }
-  const W = 640; const rowH = 34; const top = 10; const left = 80; const right = 70;
-  const H = top + list.length * rowH + 24;
   const lo = Math.min(...list.map((x) => Math.min(x.c.compMin, x.c.ownMed)));
   const hi = Math.max(...list.map((x) => Math.max(x.c.compMax, x.c.ownMed)));
-  const x = (v) => left + ((v - lo) / (hi - lo || 1)) * (W - left - right);
-  const esc = (t) => String(t).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-  let mk = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="가격대 위치">`;
-  list.forEach((r, i) => {
-    const y = top + i * rowH + 16;
+  const pct = (v) => ((v - lo) / (hi - lo || 1)) * 100;
+  const at = (v) => `left:${pct(v).toFixed(2)}%`;
+  for (const r of list) {
     const g = (r.c.ownMed / r.c.compMed - 1) * 100;
-    const col = g >= 0 ? '#b85c00' : '#0b4f9c';
-    mk += `<text x="${left - 10}" y="${y + 5}" text-anchor="end" class="lb">${esc(r.reg)}</text>`;
-    mk += `<rect x="${x(r.c.compMin)}" y="${y - 6}" width="${Math.max(2, x(r.c.compMax) - x(r.c.compMin))}" height="12" rx="6" fill="rgba(95,111,134,0.22)"/>`;
-    mk += `<line x1="${x(r.c.compMed)}" y1="${y - 10}" x2="${x(r.c.compMed)}" y2="${y + 10}" stroke="#5f6f86" stroke-width="3"/>`;
-    mk += `<circle cx="${x(r.c.ownMed)}" cy="${y}" r="7" fill="#1f5fae" stroke="#fff" stroke-width="2"/>`;
-    mk += `<text x="${W - right + 10}" y="${y + 5}" class="vl" fill="${col}">${g >= 0 ? '+' : ''}${Math.round(g)}%</text>`;
-  });
-  const ticks = 4;
-  for (let k = 0; k <= ticks; k++) {
-    const v = lo + ((hi - lo) * k) / ticks;
-    mk += `<text x="${x(v)}" y="${H - 4}" text-anchor="middle" class="ax">${Math.round(v / 1000)}천</text>`;
+    box.append(el('div', { class: 'pband-row', title: `${r.reg}: ${own || '우리'} 중간 ${won(r.c.ownMed)} · 경쟁 중간 ${won(r.c.compMed)} (경쟁 ${won(r.c.compMin)}~${won(r.c.compMax)})` },
+      el('span', { class: 'pb-reg' }, r.reg),
+      el('span', { class: 'pb-track' },
+        el('i', { class: 'pb-range', style: `${at(r.c.compMin)};width:${(pct(r.c.compMax) - pct(r.c.compMin)).toFixed(2)}%` }),
+        el('i', { class: 'pb-med', style: at(r.c.compMed) }),
+        el('i', { class: 'pb-own', style: at(r.c.ownMed) })),
+      el('span', { class: `pb-gap ${g >= 0 ? 'up' : 'down'}` }, `${g >= 0 ? '+' : ''}${Math.round(g)}%`)));
   }
-  box.innerHTML = `${mk}</svg>`;
+  box.append(el('div', { class: 'pband-row pband-axis' }, el('span', {}),
+    el('span', { class: 'pb-track' }, [0, 1, 2, 3, 4].map((k) => { const v = lo + ((hi - lo) * k) / 4; return el('span', { class: 'pb-tick', style: at(v) }, `${Math.round(v / 1000)}천`); })),
+    el('span', {})));
   return box;
 }
 
