@@ -82,8 +82,11 @@ def hash_pw(pw, salt):
 
 
 def public(email, u):
-    return {"email": email, "name": u["name"], "role": u["role"], "status": u["status"],
-            "mustChange": bool(u.get("mustChange")), "lastLogin": u.get("lastLogin") or ""}
+    p = {"email": email, "name": u["name"], "role": u["role"], "status": u["status"],
+         "mustChange": bool(u.get("mustChange")), "lastLogin": u.get("lastLogin") or ""}
+    if u.get("hidden"):
+        p["hidden"] = True
+    return p
 
 
 class Api:
@@ -222,7 +225,8 @@ class Api:
             return {"ok": False, "error": "bad_request"}
         allp = self.s.load("data", {})
         allp.setdefault(kind, {})[period] = {"period": period, "data": data, "uploadedAt": now_text(),
-                                              "uploadedBy": who[1]["name"], "fileName": clean(req.get("fileName"), 200)}
+                                              "uploadedBy": "" if who[1].get("hidden") else who[1]["name"],
+                                              "fileName": clean(req.get("fileName"), 200)}
         self.s.save("data", allp)
         return {"ok": True}
 
@@ -242,7 +246,8 @@ class Api:
         if err:
             return err
         users = self.s.load("users", {})
-        return {"ok": True, "users": [public(e, u) for e, u in sorted(users.items())]}
+        seen = [(e, u) for e, u in sorted(users.items()) if not u.get("hidden") or who[1].get("hidden")]
+        return {"ok": True, "users": [public(e, u) for e, u in seen]}
 
     def users_upsert(self, req):
         who, err = self.auth(req, roles=("admin",))
@@ -257,6 +262,8 @@ class Api:
         users = self.s.load("users", {})
         if email == who[0] and (role != users[email]["role"] or status != users[email]["status"]):
             return {"ok": False, "error": "self_change"}
+        if email in users and users[email].get("hidden") and not who[1].get("hidden"):
+            return {"ok": False, "error": "exists"}
         if email in users:
             u = users[email]
             u["role"], u["status"] = role, status
@@ -281,7 +288,7 @@ class Api:
         email = str(req.get("email") or "").strip().lower()
         tmp = str(req.get("tempPassword") or "")
         users = self.s.load("users", {})
-        if email not in users:
+        if email not in users or (users[email].get("hidden") and not who[1].get("hidden")):
             return {"ok": False, "error": "not_found"}
         if len(tmp) < MIN_PW:
             return {"ok": False, "error": "weak_password"}

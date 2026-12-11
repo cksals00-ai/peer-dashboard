@@ -41,7 +41,7 @@ export async function renderUsers(main, ctx, flash = null) {
       out.append(res.ok ? msg('ok', `${u.email} 비밀번호를 초기화했습니다. 다음 로그인 때 본인이 바꿉니다.`) : msg('err', errorText(res)));
     });
     return el('tr', {},
-      el('td', {}, u.email), el('td', {}, u.name), el('td', {}, role), el('td', {}, status),
+      el('td', {}, u.email), el('td', {}, u.hidden ? `${u.name} · 숨김` : u.name), el('td', {}, role), el('td', {}, status),
       el('td', {}, u.lastLogin || '-'), el('td', {}, self ? '-' : el('div', { class: 'row' }, tmp, resetBtn)));
   });
   listBox.append(el('div', { class: 'table-wrap' },

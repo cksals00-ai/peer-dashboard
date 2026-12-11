@@ -161,6 +161,33 @@ test('계정: 만들기 → 임시 비밀번호 로그인 → 바꾸기 → 권�
   assert.ok(list.users.every((u) => !('hash' in u) && !('salt' in u)));
 });
 
+test('숨김 계정: 시트 주인이 hidden을 켜면 다른 관리자에게 안 보이고 못 건드린다', () => {
+  const env = ready();
+  const MASTER = { email: 'master@test.local', name: '마스터', temp: 'master-temp-1234' };
+  assert.equal(env.post({ action: 'users_upsert', token: env.admin, user: { email: MASTER.email, name: MASTER.name, role: 'admin', status: 'active' }, tempPassword: MASTER.temp }).ok, true);
+  // 시트 주인만 USERS 탭 J칸(hidden)을 TRUE로 바꿀 수 있다
+  const row = env.sheets.get('USERS').rows.find((r) => r[0] === MASTER.email);
+  row[9] = 'TRUE';
+  // 다른 관리자: 목록에 없고, 권한·상태 바꾸기와 비밀번호 초기화가 막힌다
+  assert.deepEqual(env.post({ action: 'users_list', token: env.admin }).users.map((u) => u.email), [ADMIN.email]);
+  assert.equal(env.post({ action: 'users_upsert', token: env.admin, user: { email: MASTER.email, name: 'x', role: 'viewer', status: 'disabled' } }).error, 'exists');
+  assert.equal(env.post({ action: 'users_upsert', token: env.admin, user: { email: MASTER.email, name: 'x', role: 'viewer', status: 'active' }, tempPassword: 'hijack-pass-123' }).error, 'exists');
+  assert.equal(env.post({ action: 'users_reset', token: env.admin, email: MASTER.email, tempPassword: 'hijack-pass-123' }).error, 'not_found');
+  assert.equal(env.post({ action: 'login', email: MASTER.email, password: 'hijack-pass-123' }).error, 'bad_login');
+  // 본인: 로그인해도 숨김이 그대로이고, 목록에서 전부(자기 줄은 hidden 표시) 본다
+  const m = env.post({ action: 'login', email: MASTER.email, password: MASTER.temp });
+  assert.equal(m.ok, true);
+  assert.equal(m.user.hidden, true);
+  assert.equal(row[9], 'TRUE');
+  assert.deepEqual(env.post({ action: 'users_list', token: m.token }).users.map((u) => [u.email, !!u.hidden]), [[ADMIN.email, false], [MASTER.email, true]]);
+  assert.equal('hidden' in env.post({ action: 'me', token: env.admin }).user, false);
+  // 숨김 계정이 올린 자료는 올린 사람 이름을 남기지 않는다
+  assert.equal(env.post({ action: 'save_data', token: m.token, kind: 'collected', period: '2026-11', data: { kind: 'collected', period: '2026-11', warnings: [] } }).ok, true);
+  assert.equal(env.post({ action: 'get_data', token: env.admin, kind: 'collected' }).meta.uploadedBy, '');
+  // 숨김 계정은 다른 계정을 그대로 관리한다
+  assert.equal(env.post({ action: 'users_reset', token: m.token, email: ADMIN.email, tempPassword: 'admin-temp-5678' }).ok, true);
+});
+
 test('로그인 잠금: 5번째 틀리면 잠기고 맞는 비밀번호도 막힘, 관리자 초기화로 풀림', () => {
   const env = ready();
   env.post({ action: 'users_upsert', token: env.admin, user: { email: VIEWER.email, name: VIEWER.name, role: 'viewer', status: 'active' }, tempPassword: VIEWER.temp });

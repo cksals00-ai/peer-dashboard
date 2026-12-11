@@ -19,7 +19,7 @@ var MAX_JSON = 2000000;
 var ROLES = ['admin', 'uploader', 'viewer'];
 var SHEET = { users: 'USERS', data: 'DATA', uploads: 'UPLOADS', access: 'ACCESS', news: 'NEWS' };
 var HEADERS = {
-  USERS: ['email', 'name', 'role', 'status', 'salt', 'hash', 'must_change', 'created_at', 'last_login'],
+  USERS: ['email', 'name', 'role', 'status', 'salt', 'hash', 'must_change', 'created_at', 'last_login', 'hidden'], // hidden=TRUE: 숨김 계정(시트 주인만 켬 · 다른 관리자 목록에 안 보이고 못 바꿈)
   DATA: ['kind', 'period', 'part', 'chunk', 'uploaded_at', 'uploaded_by', 'file_name'],
   UPLOADS: ['at', 'email', 'kind', 'period', 'file_name', 'warnings', 'bytes'],
   ACCESS: ['at', 'email', 'action'],
@@ -243,7 +243,7 @@ function readUsers_() {
         hash: String(r[5]),
         mustChange: r[6] === true || String(r[6]).toUpperCase() === 'TRUE',
         createdAt: time_(r[7]),
-        lastLogin: time_(r[8]),
+        lastLogin: time_(r[8]), hidden: String(r[9]).toUpperCase() === 'TRUE',
       };
     })
     .filter(function (u) { return u.email; });
@@ -256,7 +256,7 @@ function findUser_(email) {
 }
 
 function userRow_(u) {
-  return [u.email, u.name, u.role, u.status, u.salt, u.hash, u.mustChange ? 'TRUE' : 'FALSE', u.createdAt, u.lastLogin];
+  return [u.email, u.name, u.role, u.status, u.salt, u.hash, u.mustChange ? 'TRUE' : 'FALSE', u.createdAt, u.lastLogin, u.hidden ? 'TRUE' : 'FALSE'];
 }
 
 function writeUser_(u) {
@@ -270,7 +270,7 @@ function writeUser_(u) {
 }
 
 function publicUser_(u) {
-  return { email: u.email, name: u.name, role: u.role, status: u.status, mustChange: !!u.mustChange, lastLogin: u.lastLogin || '' };
+  return { email: u.email, name: u.name, role: u.role, status: u.status, mustChange: !!u.mustChange, lastLogin: u.lastLogin || '', hidden: u.hidden || undefined };
 }
 
 function auth_(req, roles) {
@@ -417,7 +417,7 @@ function saveData_(req) {
       var at = now_();
       var rows = [];
       for (var j = 0, part = 0; j < json.length; j += CHUNK, part++) {
-        rows.push([kind, period, part, CHUNK_MARK + json.slice(j, j + CHUNK), at, a.user.name, fileName]);
+        rows.push([kind, period, part, CHUNK_MARK + json.slice(j, j + CHUNK), at, a.user.hidden ? '' : a.user.name, fileName]);
       }
       appendRows_(SHEET.data, rows);
       appendRows_(SHEET.uploads, [[at, a.user.email, kind, period, fileName, (data.warnings || []).length, json.length]]);
@@ -442,7 +442,7 @@ function saveSettings_(req) {
 function usersList_(req) {
   var a = auth_(req, ['admin']);
   if (a.err) return a.err;
-  var list = readUsers_().map(publicUser_);
+  var list = readUsers_().filter(function (u) { return !u.hidden || a.user.hidden; }).map(publicUser_);
   list.sort(function (x, y) { return x.email < y.email ? -1 : x.email > y.email ? 1 : 0; });
   return { ok: true, users: list };
 }
@@ -461,6 +461,7 @@ function usersUpsert_(req) {
   return withLock_(function () {
     var u = findUser_(email);
     if (email === a.user.email && u && (role !== u.role || status !== u.status)) return { ok: false, error: 'self_change' };
+    if (u && u.hidden && !a.user.hidden) return { ok: false, error: 'exists' };
     if (u) {
       u.role = role;
       u.status = status;
@@ -484,7 +485,7 @@ function usersReset_(req) {
   var tmp = String(req.tempPassword || '');
   return withLock_(function () {
     var u = findUser_(email);
-    if (!u) return { ok: false, error: 'not_found' };
+    if (!u || (u.hidden && !a.user.hidden)) return { ok: false, error: 'not_found' };
     if (tmp.length < MIN_PW) return { ok: false, error: 'weak_password' };
     u.salt = Utilities.getUuid();
     u.hash = hashPw_(tmp, u.salt);
