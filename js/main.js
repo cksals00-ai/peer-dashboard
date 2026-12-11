@@ -122,20 +122,25 @@ function route() {
       ? el('span', { class: 'gsn-item gsn-soon', 'aria-disabled': 'true' }, s.label, el('span', { class: 'gsn-badge' }, '준비 중'))
       : el('a', { class: `gsn-item${page === s.key ? ' active' : ''}`, href: `#${s.key}` }, s.label))),
     el('div', { class: 'gsn-right' }, adminLinks(page, 'gsn-item')));
+  // 사용자 이름·로그아웃도 맨 위 띠에 둔다(같은 제목을 여러 번 보여 주던 상단 바는 없앰)
+  links.lastChild.append(
+    el('span', { class: 'gsn-user who' }, `${state.user.name} · ${ROLE_LABEL[state.user.role] || state.user.role}`),
+    el('button', { type: 'button', class: 'gsn-item gsn-logout', onclick: logout, id: 'logout' }, '로그아웃'));
   const gsn = el('nav', { class: 'gsn', 'aria-label': '화면' },
     el('div', { class: 'gsn-wrap' },
       el('a', { class: 'gsn-brand', href: '#company' }, el('span', { class: 'gsn-brand-dot' }, '◈'), 'SONO PRM Research'),
       links,
       el('button', { class: 'gsn-toggle', type: 'button', 'aria-label': '메뉴', onclick: () => links.classList.toggle('open') }, '☰')));
 
-  // 2) 상단 바
-  const masthead = el('header', { class: 'masthead' },
-    el('div', { class: 'masthead-inner' },
-      el('div', { class: 'logo-wrap' }, el('div', { class: 'logo-mark' }, '동종사 실적'), el('div', { class: 'team-tag' }, `PRM RESEARCH · ${PAGE_TITLE[page]}`)),
-      el('span', { class: 'page-badge' }, `◆ ${PAGE_TITLE[page]} · ${ym}`),
-      el('div', { class: 'masthead-right' },
-        el('span', { class: 'who' }, el('span', { class: 'live-dot' }), `${state.user.name} · ${ROLE_LABEL[state.user.role] || state.user.role}`),
-        el('button', { type: 'button', onclick: logout, id: 'logout' }, '로그아웃'))));
+  // 2) 새 틀(회사별 실적부터): 사이드바 없이 가운데 모은 본문, 필터는 본문 위 한 줄
+  if (page === 'company') {
+    ctx.slots = { filters: null, mobileFilters: null, subnav: null };
+    const main = el('main', { class: 'main-content page-main' });
+    const footer = el('footer', { class: 'site-footer' }, `SONO PRM Research · 대외비 · 부서 내부용 · 자료 기준 ${ym}`);
+    app.append(gsn, el('div', { class: 'page-wrap' }, main), footer);
+    renderCompany(main, ctx);
+    return;
+  }
 
   // 3) 휴대폰 필터 줄
   const mobileBar = el('div', { class: 'mobile-filter-bar', id: 'mobile-filter-bar' });
@@ -159,7 +164,7 @@ function route() {
   // 5) 푸터
   const footer = el('footer', { class: 'site-footer' }, `SONO PRM Research · 대외비 · 부서 내부용 · 자료 기준 ${ym}`);
 
-  app.append(gsn, masthead, mobileBar, el('div', { class: 'app-shell' }, sidebar, main), footer);
+  app.append(gsn, mobileBar, el('div', { class: 'app-shell' }, sidebar, main), footer);
 
   if (page === 'rates') renderRates(main, ctx);
   else if (page === 'news') renderMarket(main, ctx);

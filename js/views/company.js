@@ -7,6 +7,7 @@ import { recentFor, pickTop, spotlight, relevantItems } from '../news-model.js';
 
 const view = { period: null, segment: 'total', metric: 'occ', open: new Set(), showWarn: false, focus: null };
 let chart = null;
+const observers = []; // 카드 폭이 바뀌면 그림을 다시 그리는 감시자(다시 그릴 때마다 정리)
 
 function chip(label, on, onClick) {
   return el('button', { type: 'button', class: on ? 'chip on' : 'chip', 'aria-pressed': on ? 'true' : 'false', onclick: onClick }, label);
@@ -40,12 +41,9 @@ function kpiCard(cls, label, cell, unit) {
 
 export function renderCompany(main, ctx) {
   const { data, settings, meta } = ctx.state;
-  const slot = ctx.slots.filters;
-  const mobileSlot = ctx.slots.mobileFilters;
-  const subnav = ctx.slots.subnav;
   if (chart) { chart.destroy(); chart = null; }
+  while (observers.length) observers.pop().disconnect();
   clear(main);
-  for (const s of [slot, mobileSlot, subnav]) if (s) clear(s);
   if (!data) {
     main.append(pageHeader('회사별 실적', 'COMPANY'),
       card('자료 없음', ctx.canUpload
@@ -61,30 +59,20 @@ export function renderCompany(main, ctx) {
   const label = periodLabel(data, view.period);
   const segLabel = SEGMENTS[view.segment].label;
 
-  // 필터: 사이드바(넓은 화면)와 휴대폰 필터 줄에 같은 칩을 그린다
-  const periodChips = () => el('div', { class: 'chips', role: 'group', 'aria-label': '기간' },
-    periodList(data).map((p) => chip(p.key === 'cum' ? '누계' : p.label, view.period === p.key, () => { view.period = p.key; rerender(); })));
-  const segChips = () => el('div', { class: 'chips', role: 'group', 'aria-label': '회원 구분' },
-    Object.entries(SEGMENTS).map(([k, s]) => chip(s.label, view.segment === k, () => { view.segment = k; rerender(); })));
-  if (slot) {
-    slot.append(
-      el('div', {}, el('div', { class: 'side-label' }, '기간'), periodChips()),
-      el('div', { class: 'side-divider' }),
-      el('div', {}, el('div', { class: 'side-label' }, '회원 구분'), segChips()));
-  }
-  if (mobileSlot) {
-    mobileSlot.append(el('span', { class: 'side-label' }, '기간'), periodChips(), el('span', { class: 'side-label' }, '구분'), segChips());
-  }
-  // 사이드바 섹션 이동
-  if (subnav) {
-    for (const [id, t] of [...(SHOW_SUMMARY ? [['sec-summary', '핵심 요약']] : []), ['sec-table', `${mainEntities(data).length}개사 비교`], ['sec-analysis', '가격·점유 이동 · 매출 원인'], ['sec-chart', '월별 추이'], ['sec-foot', '계산 방법 · 자료']]) {
-      subnav.append(el('button', { type: 'button', onclick: () => { const t2 = document.getElementById(id); if (t2) t2.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, t));
-    }
-  }
-
-  // 제목줄
-  const header = pageHeader('회사별 실적', `${n} COMPANIES · ${label}`,
-    el('div', { class: 'base-date-tag' }, '기준 ', el('strong', {}, `${data.year}.${String(data.baseMonth).padStart(2, '0')}`), segLabel !== '합계' ? ` · ${segLabel}` : ''));
+  // 제목 한 줄 + 필터 한 줄(기간 고르기 · 합계/회원/비회원) — 사이드바 없이 본문 위에
+  const months = periodList(data).filter((p) => p.key !== 'cum').reverse();
+  const cum = periodList(data).find((p) => p.key === 'cum');
+  const periodSel = el('select', { class: 'fsel', 'aria-label': '기간', onchange: (e) => { view.period = e.target.value; rerender(); } },
+    [...months, ...(cum ? [cum] : [])].map((p) => el('option', { value: p.key, selected: view.period === p.key }, p.key === 'cum' ? `누계 (1~${data.baseMonth}월)` : p.label)));
+  const seg = el('div', { class: 'seg', role: 'group', 'aria-label': '회원 구분' },
+    Object.entries(SEGMENTS).map(([k, s]) => el('button', { type: 'button', class: view.segment === k ? 'on' : '', 'aria-pressed': view.segment === k ? 'true' : 'false', onclick: () => { view.segment = k; rerender(); } }, s.label)));
+  const header = el('div', { class: 'ph' },
+    el('div', {},
+      el('h1', { class: 'ph-title' }, '회사별 실적'),
+      el('p', { class: 'ph-sub' }, `${data.year}년 ${data.baseMonth}월까지 자료 · ${n}개사${meta && meta.uploadedAt ? ` · ${meta.uploadedAt} 올림` : ''}`)),
+    el('div', { class: 'fbar' },
+      el('label', { class: 'fl' }, '기간', periodSel),
+      el('div', { class: 'fl' }, el('span', {}, '구분'), seg)));
 
   // KPI 카드(우리 회사)
   const me = model.rows.find((r) => r.isOwn);
@@ -129,10 +117,11 @@ export function renderCompany(main, ctx) {
 
   // 분석: 가격·점유 이동(전년 → 올해) + 매출 증감 원인(객실수 효과 vs ADR 효과)
   const colorsA = companyColors(data, own);
+  const take = takeaways(model.rows.find((r) => r.isOwn));
   const analysis = el('div', { class: 'grid2 charts', id: 'sec-analysis' },
-    card(`가격·점유 이동 · ${label} · ${segLabel}`, positionMap(model.rows, colorsA),
+    card(`가격·점유 이동 · ${label} · ${segLabel}`, take.pos ? el('p', { class: 'take' }, take.pos) : null, positionMap(model.rows, colorsA),
       el('p', { class: 'note' }, '빈 점 = 전년 같은 기간, 찬 점 = 올해. 화살표가 오른쪽이면 ADR이 오름, 위쪽이면 Occ가 오름. 점선 = 8개사 올해 평균.')),
-    card(`매출 증감 원인 · ${label} · ${segLabel}`, decompBars(model.rows, colorsA),
+    card(`매출 증감 원인 · ${label} · ${segLabel}`, take.rev ? el('p', { class: 'take' }, take.rev) : null, decompBars(model.rows, colorsA),
       el('p', { class: 'note' }, '매출 증감률 ≈ 객실수 증감률 + ADR 증감률 (+ 둘의 곱). 막대 = 객실수 효과·ADR 효과, 검은 눈금 = 실제 매출 증감률.')));
 
   // 월별 추이
@@ -219,7 +208,8 @@ function drawChart(canvas, data, own) {
   const tick = color('--ink-muted');
   const grid = color('--rule');
   const c = buildChart(data, view.metric, view.segment, own);
-  window.Chart.defaults.font.family = "'JetBrains Mono', 'Pretendard Variable', monospace";
+  window.Chart.defaults.font.family = "'Pretendard Variable', Pretendard, 'Noto Sans KR', sans-serif";
+  window.Chart.defaults.font.size = 12.5;
   const datasets = c.series.map((s) => ({
     label: s.short,
     data: s.values,
@@ -292,13 +282,54 @@ function applyFocus() {
 const escS = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const yo = (c, p) => (c != null && p ? c / p - 1 : null);
 
+// 그림 위 결론 한 줄(우리 회사 기준). 표와 같은 규칙: 반올림해 0.0이면 화살표 없음
+function takeaways(r) {
+  if (!r) return {};
+  const pct = (v) => { const t = fmtDec(Math.abs(v) * 100, 1); return t === '0.0' ? '0.0%' : `${v > 0 ? '▲' : '▼'}${t}%`; };
+  const pp = (v) => { const t = fmtDec(Math.abs(v), 1); return t === '0.0' ? '0.0%p' : `${v > 0 ? '▲' : '▼'}${t}%p`; };
+  const out = {};
+  const dAdr = yo(r.raw.adr.cur, r.raw.adr.prev);
+  const dOcc = r.raw.occ.cur != null && r.raw.occ.prev != null ? (r.raw.occ.cur - r.raw.occ.prev) * 100 : null;
+  if (dAdr != null && dOcc != null) {
+    const a = dAdr >= 0; const o = dOcc >= 0;
+    const what = a && o ? '가격과 점유가 모두 올랐습니다' : a ? '가격은 올렸고 점유는 줄었습니다' : o ? '가격을 낮추고 점유를 늘렸습니다' : '가격과 점유가 모두 내려갔습니다';
+    out.pos = `${r.short}: ${what} — ADR ${pct(dAdr)} · Occ ${pp(dOcc)}`;
+  }
+  const dRn = yo(r.raw.rn.cur, r.raw.rn.prev);
+  const dRev = yo(r.raw.rev.cur, r.raw.rev.prev);
+  if (dRn != null && dAdr != null && dRev != null) {
+    const why = Math.abs(dRn) >= Math.abs(dAdr) ? `객실수 ${dRn >= 0 ? '증가' : '감소'}` : `ADR ${dAdr >= 0 ? '상승' : '하락'}`;
+    out.rev = `${r.short} 매출 ${pct(dRev)} — 주로 ${why} 때문 (객실수 ${pct(dRn)} · ADR ${pct(dAdr)})`;
+  }
+  return out;
+}
+
+// 카드 폭에 맞춰 그림을 그린다(배율 1 — 글자 크기 그대로). 폭이 바뀌면 다시 그림
+function fitSvg(box, draw) {
+  let last = 0;
+  const run = () => {
+    const w = Math.floor(box.clientWidth);
+    if (w < 120 || Math.abs(w - last) < 4) return;
+    last = w;
+    box.innerHTML = draw(w);
+  };
+  const ro = new ResizeObserver(run);
+  ro.observe(box);
+  observers.push(ro);
+}
+
 // 가격(ADR, 가로) × 점유(Occ, 세로): 전년 → 올해 화살표
 function positionMap(rows, colors) {
   const box = el('div', { class: 'chart-svg' });
   const pts = rows.map((r) => ({ r, x0: r.raw.adr.prev / 1000, y0: r.raw.occ.prev * 100, x1: r.raw.adr.cur / 1000, y1: r.raw.occ.cur * 100 }))
     .filter((p) => [p.x0, p.y0, p.x1, p.y1].every((v) => Number.isFinite(v) && v > 0));
   if (!pts.length) { box.append(el('p', { class: 'note' }, '비교할 값이 없습니다.')); return box; }
-  const W = 560; const H = 400; const pad = 50;
+  fitSvg(box, (W) => positionSvg(pts, colors, W));
+  return box;
+}
+
+function positionSvg(pts, colors, W) {
+  const H = Math.round(Math.max(300, Math.min(420, W * 0.62))); const pad = 50;
   const xs = pts.flatMap((p) => [p.x0, p.x1]); const ys = pts.flatMap((p) => [p.y0, p.y1]);
   const xl = Math.min(...xs); const xh = Math.max(...xs); const yl = Math.min(...ys); const yh = Math.max(...ys);
   const px = (xh - xl) * 0.12 || 10; const py = (yh - yl) * 0.12 || 5;
@@ -321,39 +352,32 @@ function positionMap(rows, colors) {
     m += `<circle cx="${X(p.x1)}" cy="${Y(p.y1)}" r="${own ? 7 : 5.5}" fill="${c}" stroke="#fff" stroke-width="2"/>`;
     m += `<text x="${X(p.x1) + 9}" y="${Y(p.y1) - 7}" class="${own ? 'pt on' : 'pt'}">${escS(p.r.short)}</text>`;
   });
-  box.innerHTML = `${m}</svg>`;
-  return box;
+  return `${m}</svg>`;
 }
 
-// 매출 증감 원인: 객실수 효과·ADR 효과 막대 + 실제 매출 증감 눈금
+// 매출 증감 원인: 객실수 효과·ADR 효과 막대 + 실제 매출 증감 눈금.
+// 화면 요소로 그려 폭에 맞춰 늘고 줄며 글자 크기는 그대로(휴대폰에선 숫자가 막대 아래로 내려감)
 function decompBars(rows, colors) {
-  const box = el('div', { class: 'chart-svg' });
+  const box = el('div', { class: 'dbars' });
   const list = rows.map((r) => ({ r, rn: yo(r.raw.rn.cur, r.raw.rn.prev), adr: yo(r.raw.adr.cur, r.raw.adr.prev), rev: yo(r.raw.rev.cur, r.raw.rev.prev) }))
     .filter((x) => x.rn != null && x.adr != null && x.rev != null).sort((a, b) => b.rev - a.rev);
   if (!list.length) { box.append(el('p', { class: 'note' }, '비교할 값이 없습니다.')); return box; }
-  const W = 600; const rowH = 44; const top = 26; const left = 70; const right = 190; // 오른쪽 글자(객실·ADR 증감)가 안 잘리게
-  const H = top + list.length * rowH + 8;
   const lim = Math.max(0.05, ...list.flatMap((x) => [Math.abs(x.rn), Math.abs(x.adr), Math.abs(x.rev)])) * 1.1;
-  const X = (v) => left + ((v + lim) / (2 * lim)) * (W - left - right);
-  // 표와 같은 규칙: 반올림한 값이 0.0이면 화살표 없음
+  const at = (v) => ((v + lim) / (2 * lim)) * 100; // 0 = 가운데(50%)
   const pc = (v) => { const t = fmtDec(Math.abs(v) * 100, 1); return t === '0.0' ? '0.0%' : `${v > 0 ? '▲' : '▼'}${t}%`; };
-  let m = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="매출 증감 원인">`;
-  m += `<line x1="${X(0)}" y1="${top - 12}" x2="${X(0)}" y2="${H - 4}" stroke="var(--ink-muted)"/>`;
-  m += `<text x="${X(-lim / 2)}" y="${top - 14}" text-anchor="middle" class="ax">◀ 줄어듦</text><text x="${X(lim / 2)}" y="${top - 14}" text-anchor="middle" class="ax">늘어남 ▶</text>`;
-  list.forEach((x, i) => {
-    const y = top + i * rowH;
-    const own = x.r.isOwn;
-    m += `<text x="${left - 10}" y="${y + 22}" text-anchor="end" class="${own ? 'lb own' : 'lb'}">${escS(x.r.short)}</text>`;
-    const bar = (v, yy, fill) => { const a = X(Math.min(0, v)); const b = X(Math.max(0, v)); return `<rect x="${a}" y="${yy}" width="${Math.max(1.5, b - a)}" height="11" rx="2" fill="${fill}"/>`; };
-    m += bar(x.rn, y + 6, '#6aa6e8');
-    m += bar(x.adr, y + 20, '#e0a050');
-    m += `<line x1="${X(x.rev)}" y1="${y + 2}" x2="${X(x.rev)}" y2="${y + 35}" stroke="#0e2a4f" stroke-width="3"/>`;
-    m += `<text x="${W - right + 8}" y="${y + 16}" class="sm">매출 ${pc(x.rev)}</text>`;
-    m += `<text x="${W - right + 8}" y="${y + 31}" class="sm">객실 ${pc(x.rn)} · ADR ${pc(x.adr)}</text>`;
-  });
-  m += '</svg>';
-  box.innerHTML = m;
-  box.append(el('div', { class: 'chart-legend', style: 'margin-top:6px' },
+  const dir = (v) => { const t = fmtDec(Math.abs(v) * 100, 1); return t === '0.0' ? 'zero' : v > 0 ? 'up' : 'down'; };
+  const bar = (v, cls) => el('i', { class: `db-bar ${cls}`, style: `left:${Math.min(at(0), at(v)).toFixed(2)}%;width:${Math.abs(at(v) - at(0)).toFixed(2)}%` });
+  box.append(el('div', { class: 'db-row db-axis' }, el('span', {}),
+    el('div', { class: 'db-track' }, el('span', { class: 'db-lab l' }, '◀ 줄어듦'), el('span', { class: 'db-lab r' }, '늘어남 ▶')), el('span', {})));
+  for (const x of list) {
+    box.append(el('div', { class: `db-row${x.r.isOwn ? ' own' : ''}` },
+      el('span', { class: 'db-name' }, x.r.short),
+      el('div', { class: 'db-track' }, el('i', { class: 'db-zero' }), bar(x.rn, 'rn'), bar(x.adr, 'adr'), el('i', { class: 'db-rev', style: `left:${at(x.rev).toFixed(2)}%` })),
+      el('span', { class: 'db-val' },
+        el('b', { class: dir(x.rev) }, `매출 ${pc(x.rev)}`),
+        el('small', {}, `객실 ${pc(x.rn)} · ADR ${pc(x.adr)}`))));
+  }
+  box.append(el('div', { class: 'chart-legend', style: 'margin-top:8px' },
     el('span', {}, el('i', { class: 'legend-dot', style: 'background:#6aa6e8' }), '객실수 효과'),
     el('span', {}, el('i', { class: 'legend-dot', style: 'background:#e0a050' }), 'ADR 효과'),
     el('span', {}, el('i', { class: 'legend-dot', style: 'background:#0e2a4f' }), '실제 매출 증감')));
