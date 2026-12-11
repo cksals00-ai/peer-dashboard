@@ -165,7 +165,8 @@ export function renderCompany(main, ctx) {
   table.id = 'sec-table';
   chartCard.id = 'sec-chart';
   foot.id = 'sec-foot';
-  main.append(header, kpis, summary, table, analysis, chartCard, foot);
+  // 빈 자리(null)는 빼고 붙인다 — DOM append는 null을 글자 "null"로 찍는다
+  main.append(...[header, kpis, summary, table, analysis, chartCard, foot].filter(Boolean));
   drawChart(canvas, data, own);
   // 뉴스는 따로 받아서 표와 요약에 붙인다(실적 화면을 먼저 보여 줌)
   loadNews().then((res) => fillNews(res, segT.rows)).catch(() => fillNews(null, segT.rows));
