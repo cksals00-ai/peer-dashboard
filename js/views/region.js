@@ -25,7 +25,7 @@ function rgiBars(rows) {
   const x = (v) => left + ((v - lo) / (hi - lo)) * (W - left - right);
   let m = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="지역별 매출 지수">`;
   m += `<line x1="${x(100)}" y1="${top - 14}" x2="${x(100)}" y2="${H - 6}" stroke="var(--ink-muted)" stroke-dasharray="3 3"/>`;
-  m += `<text x="${x(100)}" y="${top - 18}" text-anchor="middle" class="ax">경쟁사 = 100</text>`;
+  m += `<text x="${x(100)}" y="${top - 12}" text-anchor="middle" class="ax">경쟁사 = 100</text>`;
   list.forEach((r, i) => {
     const y = top + i * rowH;
     const a = x(Math.min(100, r.rgi)); const b = x(Math.max(100, r.rgi));

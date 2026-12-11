@@ -331,7 +331,7 @@ function decompBars(rows, colors) {
   const list = rows.map((r) => ({ r, rn: yo(r.raw.rn.cur, r.raw.rn.prev), adr: yo(r.raw.adr.cur, r.raw.adr.prev), rev: yo(r.raw.rev.cur, r.raw.rev.prev) }))
     .filter((x) => x.rn != null && x.adr != null && x.rev != null).sort((a, b) => b.rev - a.rev);
   if (!list.length) { box.append(el('p', { class: 'note' }, '비교할 값이 없습니다.')); return box; }
-  const W = 560; const rowH = 44; const top = 26; const left = 70; const right = 150;
+  const W = 600; const rowH = 44; const top = 26; const left = 70; const right = 190; // 오른쪽 글자(객실·ADR 증감)가 안 잘리게
   const H = top + list.length * rowH + 8;
   const lim = Math.max(0.05, ...list.flatMap((x) => [Math.abs(x.rn), Math.abs(x.adr), Math.abs(x.rev)])) * 1.1;
   const X = (v) => left + ((v + lim) / (2 * lim)) * (W - left - right);
