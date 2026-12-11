@@ -2,6 +2,7 @@
 import { el, clear, card } from '../dom.js';
 import { fmtInt, fmtDec } from '../format.js';
 import { marketSummary, hotelTable, dowOf, isWeekend } from '../ota-model.js';
+import { byPropertyOrder, missingPlaces, PROPERTY_ORDER } from '../property-order.js';
 
 const view = { market: null };
 let chart = null;
@@ -29,7 +30,8 @@ export function renderOta(box, ctx) {
     return;
   }
   const dates = data.dates;
-  const sums = data.markets.map((mk) => marketSummary(mk, dates));
+  // 권역(우리 사업장 기준)은 GS 실적 리포트 순서로
+  const sums = byPropertyOrder(data.markets, (mk) => mk.market).map((mk) => marketSummary(mk, dates));
   if (!view.market || !sums.some((s) => s.market === view.market)) view.market = (sums.find((s) => s.idx != null) || sums[0]).market;
   const rerender = () => renderOta(box, ctx);
 
@@ -52,7 +54,12 @@ export function renderOta(box, ctx) {
   const compPrem = avg(valid.map((s) => wePrem(s.compWe, s.compWd)));
   let peak = null;
   for (const s of valid) for (const d of s.days) if (d.idx != null && (!peak || d.idx > peak.idx)) peak = { ...d, market: s.market };
+  // 가격 수집에 없는 우리 사업장: 자료에 적힌 이름, 없으면(예전 자료) 권역이 없는 GS 지명(서귀포는 제주 권역에 포함)
+  const missing = Array.isArray(data.missing) && data.missing.length
+    ? data.missing
+    : missingPlaces(data.markets.map((m) => m.market), PROPERTY_ORDER.filter((k) => k !== '서귀포'));
   const lines = [
+    missing.length ? `가격 수집에 없는 우리 사업장 ${missing.length}곳: ${missing.join(' · ')} — 아래 표에 안 나옵니다` : null,
     valid.length ? `체크인 ${dates.length}일 평균, 권역 ${valid.length}곳 중 소노가 경쟁 중간값보다 비싼 곳 ${pricier.length}곳 — 가장 비싼 ${valid[0].market} ${pct(valid[0].idx - 100)}, 가장 싼 ${valid[valid.length - 1].market} ${pct(valid[valid.length - 1].idx - 100)}` : null,
     ownPrem != null && compPrem != null ? `주말(금·토) 할증: 소노 평균 ${pct(ownPrem)} · 경쟁 ${pct(compPrem)} — ${ownPrem > compPrem ? '소노가 주말에 더 크게 올림' : '경쟁사가 주말에 더 크게 올림'}` : null,
     peak ? `차이가 가장 큰 날: ${md(peak.date)}(${dowOf(peak.date)}) ${peak.market} 지수 ${i0(peak.idx)} (소노 ${won(peak.own)}원 · 경쟁 중간 ${won(peak.compMed)}원)` : null,

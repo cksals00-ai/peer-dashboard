@@ -42,7 +42,7 @@ export async function renderWeather(main, ctx) {
   const regions = POINTS.map((p, i) => ({ ...p, days: w.forecast[i] ? toDays(w.forecast[i].daily) : [] }));
   const alerts = weekendAlerts(regions);
   if (subnav) {
-    for (const [id, label] of [['wx-alerts', '사업장 날씨 지도'], ['wx-regions', '지역별 10일'], ['wx-month', '지난달 요약']]) {
+    for (const [id, label] of [['wx-alerts', '사업장 날씨 지도'], ['wx-regions', '사업장별 10일'], ['wx-month', '지난달 요약']]) {
       subnav.append(el('button', { type: 'button', onclick: () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, label));
     }
   }
@@ -53,7 +53,7 @@ export async function renderWeather(main, ctx) {
     el('div', {},
       el('div', { class: 'news-kicker' }, 'WEATHER MONITORING · ', el('span', { class: 'gold' }, today)),
       el('h2', { class: 'news-title' }, '이번 주 ', el('em', {}, '지역 날씨'))),
-    el('div', { class: 'news-meta' }, el('div', {}, `지역 ${POINTS.length}곳 · 10일 예보`), el('div', {}, `${String(at.getUTCHours()).padStart(2, '0')}:${String(at.getUTCMinutes()).padStart(2, '0')} 불러옴`)));
+    el('div', { class: 'news-meta' }, el('div', {}, `사업장 위치 ${POINTS.length}곳 · 10일 예보`), el('div', {}, `${String(at.getUTCHours()).padStart(2, '0')}:${String(at.getUTCMinutes()).padStart(2, '0')} 불러옴`)));
 
   // 한국 지도: 고른 날의 사업장별 날씨 + 주의 표시(오른쪽 목록)
   const days0 = regions[0] ? regions[0].days : [];
@@ -90,16 +90,16 @@ export async function renderWeather(main, ctx) {
     el('div', { class: 'wx-map-wrap' }, mapBox, dayList));
   drawMap(mapBox, sel);
 
-  // 지역별 10일
+  // 사업장별 10일(GS 리포트 순서)
   const regionCards = regions.map((r) => el('div', { class: 'wx-card' },
-    el('div', { class: 'wx-card-head' }, el('span', { class: 'name' }, r.region), el('span', { class: 'place' }, r.place)),
+    el('div', { class: 'wx-card-head' }, el('span', { class: 'name' }, r.place), el('span', { class: 'place' }, r.region)),
     el('div', { class: 'wx-strip' }, r.days.map((d) => el('div', { class: `wx-day${d.dow === '금' || d.dow === '토' ? ' wk' : ''}`, title: `${d.date} ${sky(d.code).text} · 비 ${d.rain ?? '-'}mm · 눈 ${d.snow ?? '-'}cm` },
       el('div', { class: 'd' }, d.date.slice(8), el('span', {}, d.dow)),
       el('div', { class: 'i' }, sky(d.code).icon),
       el('div', { class: 'tt' }, el('b', { class: 'hi' }, t(d.tmax)), el('b', { class: 'lo' }, t(d.tmin))),
       el('div', { class: 'p' }, d.pop == null ? '-' : `${d.pop}%`))))));
   const regionBox = el('section', { id: 'wx-regions' },
-    el('div', { class: 'sec-head' }, el('i', { class: 'bar' }), el('h3', {}, '지역별 10일 예보'), el('span', { class: 'en' }, '최고/최저 · 강수확률 · 금·토 금색')),
+    el('div', { class: 'sec-head' }, el('i', { class: 'bar' }), el('h3', {}, '사업장별 10일 예보'), el('span', { class: 'en' }, '최고/최저 · 강수확률 · 금·토 금색')),
     el('div', { class: 'wx-grid' }, regionCards));
 
   // 지난달 요약(작년 같은 달과 비교)
@@ -107,7 +107,7 @@ export async function renderWeather(main, ctx) {
     const L = w.last[i] ? monthSummary(archiveDays(w.last[i].daily)) : null;
     const P = w.prev[i] ? monthSummary(archiveDays(w.prev[i].daily)) : null;
     return el('tr', {},
-      el('td', {}, `${p.region} · ${p.place}`),
+      el('td', {}, `${p.place} · ${p.region}`),
       el('td', {}, L ? `${L.weekendWet} / ${L.weekendDays}` : '-'),
       el('td', {}, P ? `${P.weekendWet} / ${P.weekendDays}` : '-'),
       el('td', {}, L && L.tmean != null ? `${fmtDec(L.tmean, 1)}℃` : '-'),
@@ -117,7 +117,7 @@ export async function renderWeather(main, ctx) {
   });
   const monthCard = card(`지난달 날씨 · ${w.lastLabel} vs 작년 ${w.prevLabel}`,
     el('div', { class: 'table-wrap' }, el('table', { class: 'data', id: 'wx-month-table' },
-      el('thead', {}, el('tr', {}, el('th', {}, '지역'), el('th', {}, `금·토 비·눈 (${w.lastLabel})`), el('th', {}, `작년 (${w.prevLabel})`), el('th', {}, '평균기온'), el('th', {}, '작년'), el('th', {}, '강수 합'), el('th', {}, '작년'))),
+      el('thead', {}, el('tr', {}, el('th', {}, '사업장'), el('th', {}, `금·토 비·눈 (${w.lastLabel})`), el('th', {}, `작년 (${w.prevLabel})`), el('th', {}, '평균기온'), el('th', {}, '작년'), el('th', {}, '강수 합'), el('th', {}, '작년'))),
       el('tbody', {}, rows))),
     el('p', { class: 'note' }, '비·눈 온 날 = 하루 강수 1mm 이상 또는 눈. 실적이 전년과 다를 때 주말 날씨 탓인지 보는 용도입니다.'));
   monthCard.id = 'wx-month';

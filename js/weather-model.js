@@ -1,6 +1,9 @@
 // 날씨 계산(순수 함수). 원자료: Open-Meteo daily (weather_code·기온·강수·눈).
 // 우리 사업장 위치(대략 좌표, 날씨 격자 기준이라 몇 km 차이는 영향 없음). 이름은 지명으로만 적는다
-export const POINTS = [
+// 순서는 GS 실적 리포트 순서(property-order.js)
+import { byPropertyOrder } from './property-order.js';
+
+export const POINTS = byPropertyOrder([
   { region: '서울', place: '고양', lat: 37.6585, lon: 126.7717 },
   { region: '부산', place: '해운대', lat: 35.1587, lon: 129.1604 },
   { region: '강원서부', place: '비발디', lat: 37.6513, lon: 127.6855 },
@@ -19,7 +22,7 @@ export const POINTS = [
   { region: '전라도', place: '변산', lat: 35.6770, lon: 126.5270 },
   { region: '제주도', place: '제주 함덕', lat: 33.5423, lon: 126.6690 },
   { region: '제주도', place: '서귀포 표선', lat: 33.3271, lon: 126.8432 },
-];
+], (p) => p.place);
 
 // WMO 날씨 코드 → 그림·말
 export function sky(code) {
@@ -65,7 +68,8 @@ export function weekendAlerts(regions) {
       if (why.length) out.push({ region: r.region, place: r.place, date: d.date, dow: d.dow, code: d.code, kind: d.snow > 0 ? 'snow' : d.tmax >= 33 ? 'heat' : d.tmin <= -12 ? 'cold' : 'rain', why });
     }
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.region.localeCompare(b.region, 'ko'));
+  // 날짜순. 같은 날은 받은 순서(= 사업장 순서) 그대로(sort는 안정 정렬)
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // 한 달 요약: 금·토 중 비·눈 온 날(강수 1mm↑ 또는 눈), 평균기온, 강수 합
