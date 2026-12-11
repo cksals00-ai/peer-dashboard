@@ -34,6 +34,9 @@ export function parseRates(wb, fileName, { year } = {}) {
   const rows = [];
   const seen = new Set();
   const warnings = [];
+  // 회원 기준: 파일 하나는 기명 또는 무기명 한 가지로만. 구분이 없는 회사(예: 회원가 하나뿐)는 '구분없음'
+  let basis = null;
+  const noSplit = new Set();
   for (let r = 2; ; r++) {
     const company = text(val(ws, `A${r}`));
     if (!company) break;
@@ -49,7 +52,10 @@ export function parseRates(wb, fileName, { year } = {}) {
     const where = `「${RATE_SHEET}」 ${r}행`;
     if (!prop || !room) { errors.push(`${where}: 사업장·객실이 비어 있습니다`); continue; }
     if (!REGIONS.includes(region)) { errors.push(`${where}: 지역 '${region}'은(는) ${REGIONS.join('·')} 중 하나여야 합니다`); continue; }
-    if (member !== '기명') { errors.push(`${where}: 회원구분은 '기명'이어야 합니다('${member}')`); continue; }
+    if (!['기명', '무기명', '구분없음'].includes(member)) { errors.push(`${where}: 회원구분은 '기명'·'무기명'·'구분없음' 중 하나여야 합니다('${member}')`); continue; }
+    if (member === '구분없음') noSplit.add(company);
+    else if (!basis) basis = member;
+    else if (member !== basis) { errors.push(`${where}: 기명과 무기명이 섞여 있습니다(앞 행은 '${basis}', 이 행은 '${member}') — 한 파일은 한 기준으로 만들어 주세요`); continue; }
     const b = BUCKETS.indexOf(bucket);
     if (b < 0) { errors.push(`${where}: 공통구분 '${bucket}'은(는) ${BUCKETS.join('·')} 중 하나여야 합니다`); continue; }
     if (typeof rate !== 'number' || !(rate > 0)) { errors.push(`${where}: 요금이 숫자가 아닙니다`); continue; }
@@ -68,6 +74,7 @@ export function parseRates(wb, fileName, { year } = {}) {
   const y = year || Number(new Date().getFullYear());
   const data = {
     kind: 'rates', schema: 1, period: String(y), fileName: fileName || '',
+    member: basis || '구분없음', noSplit: [...noSplit],
     buckets: BUCKETS, companies: dict.company, properties, buildings: dict.building, rooms: dict.room,
     views: dict.view, variants: dict.variant, rows, warnings,
   };

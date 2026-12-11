@@ -41,6 +41,20 @@ test('표준 양식 읽기: 통과·오류', () => {
   assert.equal(parseRates({ sheetNames: ['x'], sheets: {} }, 'x').ok, false);
 });
 
+test('회원 기준: 무기명 파일(구분 없는 회사 섞임)은 통과, 기명·무기명이 섞이면 거절', () => {
+  const M = (row, member) => row.map((v, i) => (i === 6 ? member : v));
+  const mu = [M(ROWS[0], '무기명'), M(ROWS[2], '구분없음'), M(ROWS[3], '구분없음'), M(ROWS[7], '무기명')];
+  const ok = parseRates(book(mu), 'x', { year: 2026 });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.data.member, '무기명');
+  assert.deepEqual(ok.data.noSplit, ['경쟁']);
+  assert.equal(parseRates(book(ROWS), 'x', { year: 2026 }).data.member, '기명');
+  const mixed = parseRates(book([M(ROWS[0], '무기명'), ROWS[1]]), 'x');
+  assert.equal(mixed.ok, false);
+  assert.match(mixed.errors[0], /기명과 무기명이 섞여/);
+  assert.match(parseRates(book([M(ROWS[0], '정회원')]), 'x').errors[0], /회원구분/);
+});
+
 test('지수·사다리·요금표: 월·시즌 고르기', () => {
   const rows = expandRates(parseRates(book(ROWS), 'x', { year: 2026 }).data);
   assert.deepEqual(monthsOf(rows), ['2026-12', '2027-01']);

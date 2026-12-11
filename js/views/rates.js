@@ -1,4 +1,6 @@
-// 객실가 분석 = 회원가(기명, 시즌 묶음) + 비회원 판매가(OTA, 날짜별). 위쪽 선택으로 회원 / 비회원 / 함께 보기
+// 객실가 분석 = 회원가(올린 파일의 기준: 무기명 또는 기명, 시즌 묶음) + 비회원 판매가(OTA, 날짜별). 위쪽 선택으로 회원 / 비회원 / 함께 보기
+// 회원 기준(예전 자료엔 표시가 없어 기명)
+const basisOf = (rates) => (rates && rates.member) || '기명';
 import { el, clear, msg, card, headRight, pageHeader } from '../dom.js';
 import { BUCKETS } from '../parse-rates.js';
 import { expandRates, monthsOf, defaultMonth, seasonOfMonth, indexMatrix, ladder, companyTable, companiesOf, propertiesOf } from '../rates-model.js';
@@ -66,7 +68,7 @@ function renderMember(main, ctx) {
     }
   }
 
-  const header = el('div', { class: 'sec-head', id: 'member-top' }, el('i', { class: 'bar' }), el('h3', {}, '회원가(기명)'),
+  const header = el('div', { class: 'sec-head', id: 'member-top' }, el('i', { class: 'bar' }), el('h3', {}, `회원가(${basisOf(data)})`),
     el('span', { class: 'en' }, `요금 월 ${ym(view.month)} · 성수기 ${view.season} · ${companiesOf(rows).length}개 회사 · 시즌 묶음 요금`));
 
   // 한 줄 해석 + 가격대 위치(선택한 구분)
@@ -85,10 +87,10 @@ function renderMember(main, ctx) {
     (() => { const o = ratio('성수기', '주중', 'own'); const c = ratio('성수기', '주중', 'comp'); return o && c ? `성수기 할증(성수기 ÷ 주중): ${own || '우리'} ${fmtDec(o, 2)}배 · 경쟁 ${fmtDec(c, 2)}배` : null; })(),
   ].filter(Boolean);
   const insight = el('ul', { class: 'summary insight' }, insightLines.map((t) => el('li', {}, t)));
-  const band = card(`가격대 위치 · ${B} · ${ym(view.month)}`,
+  const band = card(`지역별 ${own || '우리'} vs 경쟁 · ${B} · ${ym(view.month)}`,
     headRight(el('div', { class: 'chips' }, BUCKETS.map((b) => chip(b, view.bucket === b, () => { view.bucket = b; rerender(); })))),
     priceBand(byGap, own),
-    el('p', { class: 'note' }, `회색 막대 = 그 지역 경쟁 객실 요금의 최저~최고, 회색 눈금 = 경쟁 중간값, 파란 점 = ${own || '우리'} 객실 요금 중간값. 오른쪽 숫자 = 경쟁 중간값 대비 차이.`));
+    el('p', { class: 'note' }, `단위 원. 중간 = 그 지역 객실 요금들을 줄 세웠을 때 가운데 값. 차이 = ${own || '우리'} 중간 ÷ 경쟁 중간 − 1 (주황 = 비쌈, 파랑 = 쌈). 차이가 큰 지역부터.`));
 
   // 지수표
   const headRow = el('tr', {}, el('th', {}, '지역'), BUCKETS.map((b) => el('th', {}, b)));
@@ -143,13 +145,13 @@ function renderMember(main, ctx) {
     el('div', { class: 'table-wrap' }, el('table', { class: 'data', id: 'company-rates' },
       el('thead', {}, el('tr', {}, el('th', {}, '객실'), BUCKETS.map((b) => el('th', {}, b)))),
       el('tbody', {}, t.map((r) => el('tr', { class: view.company === own ? 'own-soft' : '' }, el('td', {}, r.label), BUCKETS.map((b) => el('td', {}, r.rates[b] == null ? '-' : fmtInt(r.rates[b])))))))),
-    el('p', { class: 'note' }, '단위 원 · 회원 기명 요금. 성수기 계열은 주말(토) 요금입니다.'));
+    el('p', { class: 'note' }, `단위 원 · 회원 ${basisOf(data)} 요금. 성수기 계열은 주말(토) 요금입니다.`));
   ctable.id = 'sec-ctable';
 
   // 계산 기준
   const rules = card('계산 기준 · 자료',
     el('ul', { class: 'warn-list', style: 'margin-top:0' },
-      el('li', {}, '모든 회사의 회원 기명 요금을 씁니다. 원 단위, 부가세 포함 판매가 기준.'),
+      el('li', {}, `모든 회사의 회원 ${basisOf(data)} 요금을 씁니다${(data.noSplit || []).length ? ` (기명·무기명 구분이 없는 회원가: ${data.noSplit.join('·')})` : ''}. 원 단위, 부가세 포함 판매가 기준.`),
       el('li', {}, '공통 구분: 주중 · 금 · 토 · 준성수기 · 성수기 · 극성수기. 성수기 계열에 요일이 나뉜 회사는 주말(토) 요금을 대표로 씁니다.'),
       el('li', {}, '월마다 요금이 다른 회사는 고른 「요금 월」의 요금을, 여름·겨울이 나뉜 회사는 고른 「성수기 시즌」의 요금을 씁니다.'),
       el('li', {}, '회사별로 원래 이름이 다른 시즌·회원 구분을 이 기준에 맞춰 바꿨습니다. 바꾼 방법은 표준 양식의 「비고」 열에 적혀 있습니다.')),
@@ -166,29 +168,23 @@ function kcard(cls, label, value, unit, sub) {
     el('div', { class: 'kpi-sub' }, sub));
 }
 
-// 가격대 위치: 경쟁 최저~최고 막대 + 경쟁 중간값 눈금 + 우리 중간값 점.
-// 그림(SVG) 대신 화면 요소로 그려서 화면이 넓어도 글자 크기는 그대로다.
+// 지역별 우리 vs 경쟁: 그림 대신 숫자를 바로 보여 주는 표(마우스를 올리지 않아도 됨). 차이가 큰 지역부터
 function priceBand(list, own) {
-  const box = el('div', { class: 'pband' });
-  if (!list.length) { box.append(el('p', { class: 'note' }, '비교할 지역이 없습니다.')); return box; }
-  const lo = Math.min(...list.map((x) => Math.min(x.c.compMin, x.c.ownMed)));
-  const hi = Math.max(...list.map((x) => Math.max(x.c.compMax, x.c.ownMed)));
-  const pct = (v) => ((v - lo) / (hi - lo || 1)) * 100;
-  const at = (v) => `left:${pct(v).toFixed(2)}%`;
-  for (const r of list) {
-    const g = (r.c.ownMed / r.c.compMed - 1) * 100;
-    box.append(el('div', { class: 'pband-row', title: `${r.reg}: ${own || '우리'} 중간 ${won(r.c.ownMed)} · 경쟁 중간 ${won(r.c.compMed)} (경쟁 ${won(r.c.compMin)}~${won(r.c.compMax)})` },
-      el('span', { class: 'pb-reg' }, r.reg),
-      el('span', { class: 'pb-track' },
-        el('i', { class: 'pb-range', style: `${at(r.c.compMin)};width:${(pct(r.c.compMax) - pct(r.c.compMin)).toFixed(2)}%` }),
-        el('i', { class: 'pb-med', style: at(r.c.compMed) }),
-        el('i', { class: 'pb-own', style: at(r.c.ownMed) })),
-      el('span', { class: `pb-gap ${g >= 0 ? 'up' : 'down'}` }, `${g >= 0 ? '+' : ''}${Math.round(g)}%`)));
-  }
-  box.append(el('div', { class: 'pband-row pband-axis' }, el('span', {}),
-    el('span', { class: 'pb-track' }, [0, 1, 2, 3, 4].map((k) => { const v = lo + ((hi - lo) * k) / 4; return el('span', { class: 'pb-tick', style: at(v) }, `${Math.round(v / 1000)}천`); })),
-    el('span', {})));
-  return box;
+  if (!list.length) return el('p', { class: 'note' }, '비교할 지역이 없습니다.');
+  const n0 = (v) => (v == null ? '-' : fmtInt(v));
+  return el('div', { class: 'table-wrap' }, el('table', { class: 'data band-table', id: 'band-table' },
+    el('thead', {}, el('tr', {}, ['지역', `${own || '우리'} 중간`, '경쟁 중간', '차이', '경쟁 최저 ~ 최고', `객실 수 (${own || '우리'} / 경쟁)`].map((h) => el('th', {}, h)))),
+    el('tbody', {}, list.map((r) => {
+      const g = (r.c.ownMed / r.c.compMed - 1) * 100;
+      const t = fmtDec(Math.abs(g), 0);
+      return el('tr', {},
+        el('td', {}, r.reg),
+        el('td', { class: 'own-val' }, n0(r.c.ownMed)),
+        el('td', {}, n0(r.c.compMed)),
+        el('td', { class: t === '0' ? 'gap-zero' : g > 0 ? 'gap-up' : 'gap-down' }, t === '0' ? '0%' : `${g > 0 ? '+' : '−'}${t}%`),
+        el('td', {}, `${n0(r.c.compMin)} ~ ${n0(r.c.compMax)}`),
+        el('td', {}, `${r.c.ownN} / ${r.c.compN}`));
+    }))));
 }
 
 // 바깥 틀: 회원 / 비회원 / 함께 보기
@@ -201,13 +197,14 @@ export function renderRates(main, ctx) {
   const [mA, mB] = part(slots.mobileFilters);
   const [sA, sB] = part(slots.subnav);
   const sub = (filters, mobileFilters, subnav) => ({ state: ctx.state, isAdmin: ctx.isAdmin, canUpload: ctx.canUpload, ownShort: ctx.ownShort, reload: ctx.reload, slots: { filters, mobileFilters, subnav } });
-  const kinds = [['member', '회원(기명)'], ['ota', '비회원(판매가)'], ['both', '함께 보기']];
+  const basis = basisOf(ctx.state.rates);
+  const kinds = [['member', `회원(${basis})`], ['ota', '비회원(판매가)'], ['both', '함께 보기']];
   const kindChips = () => el('div', { class: 'chips', role: 'group', 'aria-label': '요금 종류' },
     kinds.map(([k, t]) => chip(t, view.kind === k, () => { view.kind = k; renderRates(main, ctx); })));
   if (fA) fA.append(el('div', {}, el('div', { class: 'side-label' }, '요금 종류'), kindChips()));
   const a = el('section', { class: 'market-part' });
   const b = el('section', { class: 'market-part' });
-  main.append(pageHeader('객실가 분석', 'ROOM RATE · 회원(기명) · 비회원(OTA 판매가)', kindChips()), a, b);
+  main.append(pageHeader('객실가 분석', `ROOM RATE · 회원(${basis}) · 비회원(OTA 판매가)`, kindChips()), a, b);
   const fA2 = el('div', { class: 'slot-part' }); if (fA) fA.append(fA2);
   if (view.kind === 'member') renderMember(a, sub(fA2, mA, sA));
   else if (view.kind === 'ota') renderOta(a, sub(fA2, mA, sA));
